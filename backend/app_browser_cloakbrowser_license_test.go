@@ -88,3 +88,11 @@ func TestBrowserReadyFailureOmitsDevToolsAnnouncementFromReason(t *testing.T) {
 		t.Fatalf("exit status was lost from failure reason: %s", message)
 	}
 }
+
+func TestBrowserReadyFailureExplainsMacOSKernelTrap(t *testing.T) {
+	err := newBrowserStartupExitError(browserProcessExitResult{Err: fmt.Errorf("signal: trace/BPT trap")})
+	message := describeBrowserReadyFailure("/Users/test/Chromium.app/Contents/MacOS/Chromium", 60621, time.Second, err)
+	if !strings.Contains(message, "macOS") || !strings.Contains(message, "内核与当前 macOS 不兼容") {
+		t.Fatalf("macOS kernel trap was not explained: %s", message)
+	}
+}

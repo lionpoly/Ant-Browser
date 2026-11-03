@@ -59,7 +59,7 @@ Use **Actions → Publish macOS Packages → Run workflow**. The workflow builds
 - `amd64` on `macos-15-intel`
 - `arm64` on `macos-15`
 
-The optional `version` input overrides the package version for that run. CI validates the app executable, bundled proxy runtimes, `Info.plist`, and ZIP extraction. It does not prove Finder launch, browser-core startup, or real proxy connectivity.
+The optional `version` input overrides the package version for that run. Pushing a `v*` tag also runs both architecture builds and uploads the `.app` and `.zip` artifacts to the matching GitHub Release. CI validates the app executable, bundled proxy runtimes, `Info.plist`, and ZIP extraction. It does not prove Finder launch, browser-core startup, or real proxy connectivity.
 
 ## Bundle and User State
 

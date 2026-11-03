@@ -3,6 +3,7 @@ package backend
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -114,11 +115,21 @@ func describeBrowserReadyFailure(chromeBinaryPath string, debugPort int, timeout
 			detail = strings.TrimSpace(exitErr.exitErr.Error())
 		}
 		if detail != "" {
+			if runtime.GOOS == "darwin" && isMacOSKernelStartupTrap(chromeBinaryPath, detail) {
+				return fmt.Sprintf("实例启动失败：macOS 在初始化浏览器应用时终止了该内核（SIGTRAP）。可执行文件：%s。该内核与当前 macOS 不兼容，请改用更新版本的 Chromium/CloakBrowser 内核。", chromeBinaryPath)
+			}
 			return fmt.Sprintf("实例启动失败：浏览器进程在完成就绪前退出。可执行文件：%s。原因：%s。请检查内核文件是否完整、启动参数是否正确，或是否被安全软件拦截。", chromeBinaryPath, detail)
 		}
 		return fmt.Sprintf("实例启动失败：浏览器进程在完成就绪前退出。可执行文件：%s。请检查内核文件是否完整、启动参数是否正确，或是否被安全软件拦截。", chromeBinaryPath)
 	}
 	return describeBrowserReadyTimeout(debugPort, timeout)
+}
+
+func isMacOSKernelStartupTrap(chromeBinaryPath, detail string) bool {
+	path := strings.ToLower(chromeBinaryPath)
+	message := strings.ToLower(detail)
+	return strings.Contains(path, ".app/contents/macos/") &&
+		(strings.Contains(message, "trace/bpt trap") || strings.Contains(message, "sigtrap") || strings.Contains(message, "exc_breakpoint"))
 }
 
 func describeBrowserReadyFailureForEngine(engine, chromeBinaryPath string, debugPort int, timeout time.Duration, err error) string {

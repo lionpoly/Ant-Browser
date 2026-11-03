@@ -325,6 +325,16 @@ bash publish/mac/publish-mac.sh --arch arm64
 
 脚本会生成 unsigned `.app` 和 `.zip`，适合 PR 验证与内部测试。详细说明见 [publish/mac/README.md](publish/mac/README.md)。
 
+### GitHub Actions 构建与发布
+
+仓库提供 Windows、Linux 和 macOS 的 GitHub Actions 构建流程：
+
+- 在 **Actions** 中手动运行对应的 `Publish ... Packages` workflow，可通过 `version` 输入覆盖版本号并下载构建产物
+- 推送 `v*` 标签（例如 `v1.8.0`）会自动构建三平台产物，并将安装包、便携包和 macOS `.app/.zip` 上传到同一个 GitHub Release
+- Release workflow 使用仓库内固定的运行时清单校验 `xray` 与 `sing-box` 的 SHA-256
+
+公开发布前仍需在目标系统上验证安装、首次启动、浏览器内核和代理运行时。
+
 ### 准备浏览器内核
 
 代理运行时已经随仓库提供，你只需要准备浏览器内核。
