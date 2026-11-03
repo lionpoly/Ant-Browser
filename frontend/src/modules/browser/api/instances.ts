@@ -1,5 +1,5 @@
 import type { BrowserProfile, BrowserTab } from '../types'
-import { getBindings, getMockProfiles, nowISOString, setMockProfiles } from './runtime'
+import { getBindings, getGoApp, getMockProfiles, nowISOString, setMockProfiles } from './runtime'
 
 export async function startBrowserInstance(profileId: string): Promise<BrowserProfile | null> {
   const bindings: any = await getBindings()
@@ -22,6 +22,16 @@ export async function startBrowserInstance(profileId: string): Promise<BrowserPr
   )
   setMockProfiles(nextProfiles)
   return nextProfiles.find((item) => item.profileId === profileId) || null
+}
+
+// 将实例 UA 中的浏览器版本改为实例内核的版本
+export async function alignBrowserProfileUAToCore(profileId: string): Promise<BrowserProfile | null> {
+  const bindings: any = (await getBindings()) || getGoApp()
+  const call = bindings?.BrowserProfileAlignUAToCore || getGoApp()?.BrowserProfileAlignUAToCore
+  if (!call) {
+    throw new Error('当前版本不支持修改实例 UA')
+  }
+  return (await call(profileId)) || null
 }
 
 export async function startBrowserInstanceDirect(profileId: string): Promise<BrowserProfile | null> {

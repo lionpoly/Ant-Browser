@@ -9,7 +9,7 @@ import {
   validateProxyConfig,
 } from '../../api'
 import type { BrowserProfile } from '../../types'
-import { resolveActionErrorMessage, resolveActionFeedback } from '../../utils/actionErrors'
+import { isUACoreMismatchError, resolveActionErrorMessage, resolveActionFeedback } from '../../utils/actionErrors'
 import { warmupProfileProxyBeforeStart } from '../../utils/proxyWarmup'
 
 interface UseBrowserProfileActionsOptions {
@@ -27,6 +27,8 @@ interface UseBrowserProfileActionsOptions {
   ) => void
   mergeProfileState: (profile: BrowserProfile | null | undefined) => void
   loadProfiles: (options?: { silent?: boolean; syncRuntimeState?: boolean }) => Promise<BrowserProfile[] | void>
+  // 启动被“UA 浏览器内核检查”阻止时，交给页面弹窗让用户选择
+  onUACoreMismatch: (profileId: string, message: string) => void
 }
 
 export function useBrowserProfileActions({
@@ -40,6 +42,7 @@ export function useBrowserProfileActions({
   updatePendingIds,
   mergeProfileState,
   loadProfiles,
+  onUACoreMismatch,
 }: UseBrowserProfileActionsOptions) {
   const refreshProfilesInBackground = () => {
     void loadProfiles({ silent: true, syncRuntimeState: true }).catch(() => undefined)
@@ -71,7 +74,9 @@ export function useBrowserProfileActions({
     } catch (error: any) {
       updatePendingIds(setStartingIds, profileId, false)
       const feedback = resolveActionFeedback(error, '实例启动失败')
-      if (feedback.tone === 'warning') {
+      if (isUACoreMismatchError(error)) {
+        onUACoreMismatch(profileId, feedback.message)
+      } else if (feedback.tone === 'warning') {
         toast.warning(feedback.message)
       } else {
         toast.error(feedback.message)
@@ -97,7 +102,9 @@ export function useBrowserProfileActions({
       setProxyErrorModal(false)
       setPendingStartId(null)
       const feedback = resolveActionFeedback(error, '实例直连启动失败')
-      if (feedback.tone === 'warning') {
+      if (isUACoreMismatchError(error)) {
+        onUACoreMismatch(profileId, feedback.message)
+      } else if (feedback.tone === 'warning') {
         toast.warning(feedback.message)
       } else {
         toast.error(feedback.message)

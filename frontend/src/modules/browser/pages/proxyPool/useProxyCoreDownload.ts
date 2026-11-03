@@ -1,15 +1,21 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '../../../../shared/components'
 import { browserProxyCoreDownload, browserProxyCoreStatus } from '../../api'
 import type { ProxyCoreDownloadProgress, ProxyCoreStatusResult } from '../../types'
-import { EventsOff, EventsOn } from '../../../../wailsjs/runtime/runtime'
+import { Environment, EventsOff, EventsOn } from '../../../../wailsjs/runtime/runtime'
+import { resolveCoreDownloadTarget } from '../coreManagement/coreDownloadRecommendation'
 
+// navigator 在 Apple Silicon 上仍报告 MacIntel，只作同步初始值；准确值来自 Wails 运行时。
 function defaultProxyCoreTarget(): { goos: string; goarch: string } {
-  const platform = navigator.platform.toLowerCase()
-  const userAgent = navigator.userAgent.toLowerCase()
-  const goos = platform.includes('mac') ? 'darwin' : platform.includes('linux') ? 'linux' : 'windows'
-  const goarch = platform.includes('arm') || userAgent.includes('arm64') || userAgent.includes('aarch64') ? 'arm64' : 'amd64'
-  return { goos, goarch }
+  const target = resolveCoreDownloadTarget(null)
+  return { goos: target.platform || 'windows', goarch: target.arch || 'amd64' }
+}
+
+async function detectProxyCoreTarget(): Promise<{ goos: string; goarch: string }> {
+  const env = await Promise.resolve().then(() => Environment()).catch(() => null)
+  const target = resolveCoreDownloadTarget(env)
+  const fallback = defaultProxyCoreTarget()
+  return { goos: target.platform || fallback.goos, goarch: target.arch || fallback.goarch }
 }
 
 export function useProxyCoreDownload() {
@@ -23,9 +29,10 @@ export function useProxyCoreDownload() {
   const [currentCoreStatus, setCurrentCoreStatus] = useState<ProxyCoreStatusResult | null>(null)
   const [downloadCoreStatus, setDownloadCoreStatus] = useState<ProxyCoreStatusResult | null>(null)
   const [downloadCoreStatusLoading, setDownloadCoreStatusLoading] = useState(false)
+  const downloadCoreStatusRequest = useRef(0)
 
   const refreshCurrentCoreStatus = useCallback(async (core: string) => {
-    const target = defaultProxyCoreTarget()
+    const target = await detectProxyCoreTarget()
     const status = await browserProxyCoreStatus(core || 'xray', target.goos, target.goarch)
     setCurrentCoreStatus(status)
     return status
@@ -36,13 +43,15 @@ export function useProxyCoreDownload() {
     goos = coreDownloadGOOS,
     goarch = coreDownloadGOARCH,
   ) => {
+    const request = ++downloadCoreStatusRequest.current
     setDownloadCoreStatusLoading(true)
     try {
       const status = await browserProxyCoreStatus(core, goos, goarch)
-      setDownloadCoreStatus(status)
+      // 识别架构后会立即重新查询，丢弃先发出但后返回的旧目标结果。
+      if (request === downloadCoreStatusRequest.current) setDownloadCoreStatus(status)
       return status
     } finally {
-      setDownloadCoreStatusLoading(false)
+      if (request === downloadCoreStatusRequest.current) setDownloadCoreStatusLoading(false)
     }
   }, [coreDownloadType, coreDownloadGOOS, coreDownloadGOARCH])
 
@@ -87,8 +96,12 @@ export function useProxyCoreDownload() {
   const openCoreDownload = useCallback(() => {
     setCoreDownloadProgress(null)
     setCoreDownloadOpen(true)
-    void refreshDownloadCoreStatus()
-  }, [refreshDownloadCoreStatus])
+    // 状态刷新由 open/goos/goarch 变化的 effect 触发，识别完成后会按真实目标重新查询。
+    void detectProxyCoreTarget().then((target) => {
+      setCoreDownloadGOOS(target.goos)
+      setCoreDownloadGOARCH(target.goarch)
+    })
+  }, [])
 
   const closeCoreDownload = useCallback(() => {
     setCoreDownloadOpen(false)

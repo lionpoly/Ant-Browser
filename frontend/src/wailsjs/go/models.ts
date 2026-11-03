@@ -452,11 +452,11 @@ export namespace backend {
 	export class BrowserCloakBrowserVersionRequest {
 	    licenseKey: string;
 	    proxyConfig?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new BrowserCloakBrowserVersionRequest(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.licenseKey = source["licenseKey"];
@@ -468,11 +468,11 @@ export namespace backend {
 	    platform: string;
 	    downloadUrl: string;
 	    message: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new BrowserCloakBrowserVersionResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
@@ -1845,8 +1845,10 @@ export namespace browser {
 	}
 	export class Settings {
 	    autoTimezoneOnStart: boolean;
+	    checkUaCoreOnStart: boolean;
 	    userDataRoot: string;
 	    defaultFingerprintArgs: string[];
+	    defaultFingerprintPresetId: string;
 	    defaultLaunchArgs: string[];
 	    defaultStartUrls: string[];
 	    lightStartEnabled: boolean;
@@ -1862,8 +1864,10 @@ export namespace browser {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.autoTimezoneOnStart = source["autoTimezoneOnStart"];
+	        this.checkUaCoreOnStart = source["checkUaCoreOnStart"];
 	        this.userDataRoot = source["userDataRoot"];
 	        this.defaultFingerprintArgs = source["defaultFingerprintArgs"];
+	        this.defaultFingerprintPresetId = source["defaultFingerprintPresetId"];
 	        this.defaultLaunchArgs = source["defaultLaunchArgs"];
 	        this.defaultStartUrls = source["defaultStartUrls"];
 	        this.lightStartEnabled = source["lightStartEnabled"];

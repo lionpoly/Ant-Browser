@@ -13,6 +13,7 @@ import {
 
 const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   userDataRoot: 'data',
+  checkUaCoreOnStart: false,
   defaultFingerprintArgs: [],
   defaultLaunchArgs: [],
   defaultStartUrls: [],

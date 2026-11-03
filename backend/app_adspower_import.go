@@ -26,6 +26,7 @@ const adsPowerMaxBytes = 64 << 20
 const adsPowerMaxRows = 10000
 const adsPowerMetadataPath = ".ant-import/adspower.json"
 const adsPowerPendingPath = ".ant-import/adspower-pending.json"
+const adsPowerTemplateRowKey = "_ant_template_row"
 
 // Source fields are retained locally, including fields without an Ant equivalent.
 type adsPowerPending struct {
@@ -190,8 +191,9 @@ func parseAdsPowerXLSX(p string) ([]map[string]string, error) {
 	if err = readXML("xl/_rels/workbook.xml.rels", &rels); err != nil {
 		return nil, err
 	}
-	if len(workbook.Sheets) != 1 {
-		return nil, fmt.Errorf("AdsPower XLSX 必须包含一个数据工作表")
+	// 账号导入模板带有下拉选项工作表，数据始终在第一个工作表。
+	if len(workbook.Sheets) == 0 {
+		return nil, fmt.Errorf("AdsPower XLSX 缺少数据工作表")
 	}
 	sheet := ""
 	for _, r := range rels.Items {
@@ -207,6 +209,7 @@ func parseAdsPowerXLSX(p string) ([]map[string]string, error) {
 	}
 	var ws struct {
 		Rows []struct {
+			Ref   string `xml:"r,attr"`
 			Cells []struct {
 				Ref     string  `xml:"r,attr"`
 				Type    string  `xml:"t,attr"`
@@ -227,6 +230,7 @@ func parseAdsPowerXLSX(p string) ([]map[string]string, error) {
 	}
 	headers := map[int]string{}
 	rows := []map[string]string{}
+	template := false
 	for ri, row := range ws.Rows {
 		values := map[int]string{}
 		for _, c := range row.Cells {
@@ -274,7 +278,10 @@ func parseAdsPowerXLSX(p string) ([]map[string]string, error) {
 				}
 			}
 			if !seen["id"] && !seen["acc_id"] {
-				return nil, fmt.Errorf("XLSX 不是 AdsPower 导出格式")
+				if !seen["proxytype"] || !seen["name"] {
+					return nil, fmt.Errorf("XLSX 不是 AdsPower 导出或账号导入模板格式")
+				}
+				template = true
 			}
 			continue
 		}
@@ -286,11 +293,33 @@ func parseAdsPowerXLSX(p string) ([]map[string]string, error) {
 				nonempty = nonempty || value != ""
 			}
 		}
-		if nonempty {
-			rows = append(rows, r)
+		if !nonempty || (template && adsPowerTemplateHintRow(r)) {
+			continue
 		}
+		if template {
+			rowNumber := row.Ref
+			if rowNumber == "" {
+				rowNumber = strconv.Itoa(ri + 1)
+			}
+			r[adsPowerTemplateRowKey] = rowNumber
+			sum, _ := json.Marshal(r)
+			r["id"] = fmt.Sprintf("template-%x", sha256.Sum256(sum))[:25]
+		}
+		rows = append(rows, r)
 	}
 	return validateAdsPowerRows(rows)
+}
+
+// 模板第二行是字段说明，用户常常忘记删除。
+func adsPowerTemplateHintRow(r map[string]string) bool {
+	hints := 0
+	for _, v := range r {
+		v = strings.TrimSpace(v)
+		if strings.HasPrefix(v, "选填") || strings.HasPrefix(v, "必填") || strings.HasPrefix(v, "条件必填") {
+			hints++
+		}
+	}
+	return hints >= 2
 }
 func adsPowerID(kind, value string) string {
 	sum := sha256.Sum256([]byte(value))
@@ -314,24 +343,48 @@ func adsPowerProxy(r map[string]string) (string, error) {
 	if kind == "socks5h" {
 		return "", fmt.Errorf("不支持静默转换 socks5h 的远程 DNS 语义，请使用连接栈已确认的代理格式")
 	}
+	switch kind {
+	case "brightdata":
+		kind = "http"
+	case "brightdatahttps":
+		kind = "https"
+	case "brightdatasocks5":
+		kind = "socks5"
+	}
+	if kind == "ssh" || strings.HasSuffix(kind, "auto") {
+		return "", fmt.Errorf("代理类型 %s 依赖 AdsPower 专有服务，无法导入，请改为 http/https/socks5 并填写 proxy 列", kind)
+	}
 	if kind != "http" && kind != "https" && kind != "socks5" {
 		return "", fmt.Errorf("代理类型不受支持")
 	}
 	var u *url.URL
-	if strings.Contains(raw, "://") {
+	if strings.Contains(raw, "://") || strings.Contains(raw, "@") {
+		if !strings.Contains(raw, "://") {
+			raw = kind + "://" + raw
+		}
 		var e error
 		u, e = url.Parse(raw)
 		if e != nil || u.Scheme != kind {
 			return "", fmt.Errorf("代理 URL 无效")
 		}
 	} else {
-		parts := strings.SplitN(raw, ":", 4)
-		if len(parts) != 2 && len(parts) != 4 {
+		host, rest := "", raw
+		if strings.HasPrefix(raw, "[") {
+			end := strings.Index(raw, "]:")
+			if end < 0 {
+				return "", fmt.Errorf("代理格式无效")
+			}
+			host, rest = raw[1:end], raw[end+2:]
+		} else {
+			host, rest, _ = strings.Cut(raw, ":")
+		}
+		parts := strings.SplitN(rest, ":", 3)
+		if host == "" || (len(parts) != 1 && len(parts) != 3) {
 			return "", fmt.Errorf("代理格式无效")
 		}
-		u = &url.URL{Scheme: kind, Host: net.JoinHostPort(parts[0], parts[1])}
-		if len(parts) == 4 {
-			u.User = url.UserPassword(parts[2], parts[3])
+		u = &url.URL{Scheme: kind, Host: net.JoinHostPort(host, parts[0])}
+		if len(parts) == 3 {
+			u.User = url.UserPassword(parts[1], parts[2])
 		}
 	}
 	port, e := strconv.Atoi(u.Port())
@@ -341,12 +394,45 @@ func adsPowerProxy(r map[string]string) (string, error) {
 	return u.String(), nil
 }
 func adsPowerCookies(raw string) ([]map[string]any, error) {
+	return adsPowerCookiesWithDomain(raw, "")
+}
+
+// 账号导入模板的 Cookie 列允许 JSON、Netscape 或 Name=Value；Name=Value 不带域名，使用 platform 首个域名。
+func adsPowerCookiesWithDomain(raw string, fallbackDomain string) ([]map[string]any, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
 	var src []map[string]any
-	if json.Unmarshal([]byte(raw), &src) != nil {
-		return nil, fmt.Errorf("Cookie JSON 无效")
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "null" {
+		return nil, nil
+	}
+	if strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{") {
+		if strings.HasPrefix(trimmed, "{") {
+			trimmed = "[" + trimmed + "]"
+		}
+		if json.Unmarshal([]byte(trimmed), &src) != nil {
+			return nil, fmt.Errorf("Cookie JSON 无效")
+		}
+	} else if strings.Contains(trimmed, "\t") {
+		var err error
+		if src, err = adsPowerNetscapeCookies(trimmed); err != nil {
+			return nil, err
+		}
+	} else {
+		if fallbackDomain == "" {
+			return nil, fmt.Errorf("Name=Value 格式的 Cookie 需要同时填写 platform 列以确定域名")
+		}
+		for _, pair := range strings.Split(trimmed, ";") {
+			name, value, ok := strings.Cut(strings.TrimSpace(pair), "=")
+			if strings.TrimSpace(pair) == "" {
+				continue
+			}
+			if !ok || strings.TrimSpace(name) == "" {
+				return nil, fmt.Errorf("Name=Value 格式的 Cookie 无效")
+			}
+			src = append(src, map[string]any{"name": strings.TrimSpace(name), "value": strings.TrimSpace(value), "domain": "." + fallbackDomain, "session": true})
+		}
 	}
 	if len(src) > 20000 {
 		return nil, fmt.Errorf("Cookie 数量超出限制")
@@ -359,10 +445,19 @@ func adsPowerCookies(raw string) ([]map[string]any, error) {
 		if !nok || !vok || !dok || n == "" || d == "" {
 			return nil, fmt.Errorf("Cookie 必要字段无效")
 		}
-		if hostOnly, _ := c["hostOnly"].(bool); hostOnly {
+		// CDP 把不带前导点的 domain 当作 host-only：facebook.com 的 Cookie 不会发给 www.facebook.com。
+		// 与 J2TEAM（chrome.cookies.set）一致，除非明确 hostOnly，否则写成 .facebook.com。
+		// hostOnly 标记保留在待恢复数据中，发送给浏览器前再去掉。
+		hostOnly, _ := c["hostOnly"].(bool)
+		if hostOnly {
 			d = strings.TrimPrefix(d, ".")
+		} else if !strings.HasPrefix(d, ".") && net.ParseIP(d) == nil && strings.Contains(d, ".") {
+			d = "." + d
 		}
 		x := map[string]any{"name": n, "value": v, "domain": d, "path": "/"}
+		if hostOnly {
+			x["hostOnly"] = true
+		}
 		if p, ok := c["path"].(string); ok && p != "" {
 			x["path"] = p
 		}
@@ -406,6 +501,47 @@ func adsPowerCookies(raw string) ([]map[string]any, error) {
 	}
 	return out, nil
 }
+func adsPowerNetscapeCookies(raw string) ([]map[string]any, error) {
+	out := []map[string]any{}
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		httpOnly := strings.HasPrefix(line, "#HttpOnly_")
+		line = strings.TrimPrefix(line, "#HttpOnly_")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 7 {
+			return nil, fmt.Errorf("Netscape 格式的 Cookie 无效")
+		}
+		c := map[string]any{"domain": f[0], "path": f[2], "secure": strings.EqualFold(f[3], "TRUE"), "httpOnly": httpOnly, "name": f[5], "value": f[6], "hostOnly": !strings.EqualFold(f[1], "TRUE")}
+		if exp, err := strconv.ParseFloat(f[4], 64); err != nil {
+			return nil, fmt.Errorf("Netscape 格式的 Cookie 有效期无效")
+		} else if exp > 0 {
+			c["expires"] = exp
+		} else {
+			c["session"] = true
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// 模板的 platform 列只填域名，如 facebook.com。
+func adsPowerPlatformDomains(raw string) []string {
+	out := []string{}
+	for _, item := range adsPowerList(raw) {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if u, err := url.Parse(item); err == nil && u.Host != "" {
+			item = u.Hostname()
+		}
+		out = append(out, strings.TrimPrefix(strings.ToLower(item), "."))
+	}
+	return out
+}
 func adsPowerList(raw string) []string {
 	var a []string
 	if json.Unmarshal([]byte(raw), &a) == nil {
@@ -428,6 +564,9 @@ func buildAdsPowerContents(rows []map[string]string) (*profilePackageContents, e
 		}
 		id := adsPowerID("profile", sourceID)
 		name := strings.TrimSpace(r["name"])
+		if name == "" && r[adsPowerTemplateRowKey] != "" {
+			name = "AdsPower 第 " + r[adsPowerTemplateRowKey] + " 行"
+		}
 		if name == "" {
 			suffix := r["acc_id"]
 			if suffix == "" {
@@ -438,7 +577,19 @@ func buildAdsPowerContents(rows []map[string]string) (*profilePackageContents, e
 		p := browser.Profile{ProfileId: id, ProfileName: name, Tags: adsPowerList(r["tags"]), FingerprintArgs: []string{}, LaunchArgs: []string{}}
 		// Native session restoration retains session cookies and imported tabs on reopen.
 		p.RestoreLastSession = browser.RestoreLastSessionEnabled
-		proxy, err := adsPowerProxy(r)
+		proxyRow := r
+		if strings.TrimSpace(r["proxytype"]) == "" && strings.TrimSpace(r["proxy"]) != "" {
+			proxyRow = map[string]string{"proxytype": "http", "proxy": r["proxy"]}
+			if scheme, _, ok := strings.Cut(strings.TrimSpace(r["proxy"]), "://"); ok {
+				proxyRow["proxytype"] = strings.ToLower(scheme)
+			} else {
+				snapshot.Warnings = append(snapshot.Warnings, fmt.Sprintf("第 %d 条记录未填写 proxytype，已按 http 代理导入，请确认代理类型。", i+1))
+			}
+		}
+		if strings.TrimSpace(r["proxyid"]) != "" && strings.TrimSpace(r["proxy"]) == "" {
+			return nil, fmt.Errorf("AdsPower 第 %d 条记录：proxyid 引用 AdsPower 代理管理中的代理，无法导入，请改填 proxy 列", i+1)
+		}
+		proxy, err := adsPowerProxy(proxyRow)
 		if err != nil {
 			return nil, fmt.Errorf("AdsPower 第 %d 条记录：%w", i+1, err)
 		}
@@ -490,7 +641,12 @@ func buildAdsPowerContents(rows []map[string]string) (*profilePackageContents, e
 		if strings.TrimSpace(r["cookie"]) == "" {
 			snapshot.Warnings = append(snapshot.Warnings, fmt.Sprintf("第 %d 条记录缺少 Cookie 数据，无法恢复源登录态；如需登录态请使用包含 Cookie 的 TXT 导出。", i+1))
 		}
-		cookies, err := adsPowerCookies(cookieRaw)
+		platforms := adsPowerPlatformDomains(r["platform"])
+		cookieDomain := ""
+		if len(platforms) > 0 {
+			cookieDomain = platforms[0]
+		}
+		cookies, err := adsPowerCookiesWithDomain(cookieRaw, cookieDomain)
 		if err != nil {
 			return nil, fmt.Errorf("AdsPower 第 %d 条记录：%w", i+1, err)
 		}
@@ -505,6 +661,13 @@ func buildAdsPowerContents(rows []map[string]string) (*profilePackageContents, e
 				return nil, fmt.Errorf("AdsPower 第 %d 条记录标签页地址无效", i+1)
 			}
 			tabs = append(tabs, tab)
+		}
+		if len(tabs) == 0 {
+			for _, domain := range platforms {
+				if u, e := url.Parse("https://" + domain); e == nil && u.Host != "" && u.Path == "" {
+					tabs = append(tabs, u.String())
+				}
+			}
 		}
 		if len(tabs) > 100 {
 			return nil, fmt.Errorf("AdsPower 第 %d 条记录标签页过多（上限100）", i+1)
@@ -593,7 +756,13 @@ func restoreAdsPowerSession(dir string, port int) error {
 			pending.SkippedCookies++
 			continue
 		}
-		live = append(live, c)
+		param := make(map[string]any, len(c))
+		for k, v := range c {
+			if k != "hostOnly" {
+				param[k] = v
+			}
+		}
+		live = append(live, param)
 	}
 	if len(live) > 0 {
 		err = cdpBrowserCall(port, "Storage.setCookies", map[string]any{"cookies": live})

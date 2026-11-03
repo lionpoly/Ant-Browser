@@ -65,12 +65,23 @@ func (m *Manager) PrepareProfileExtensions(profile *Profile, chromeBinaryPath st
 	}
 
 	desired := make(map[string]Extension, len(extensions))
+	loadPaths := make([]string, 0, len(extensions))
 	for _, extension := range extensions {
 		desired[extension.ExtensionID] = extension
-		if _, installErr := m.ensurePersistentExtensionInstalled(profile, userDataDir, chromeBinaryPath, extension, installArgs); installErr != nil {
+		codePath, installErr := m.ensurePersistentExtensionInstalled(profile, userDataDir, chromeBinaryPath, extension, installArgs)
+		if installErr != nil {
 			warnings = append(warnings, installErr)
 			continue
 		}
+		if !extensionLoadFromLaunchArgs {
+			continue
+		}
+		// --load-extension 以逗号分隔多个目录，含逗号的路径无法传递。
+		if strings.Contains(codePath, ",") {
+			warnings = append(warnings, fmt.Errorf("插件加载失败（%s）：实例目录路径包含逗号，无法通过启动参数加载", extension.Name))
+			continue
+		}
+		loadPaths = append(loadPaths, codePath)
 	}
 
 	runtimeStates, err := m.ExtensionDAO.ListProfileExtensionRuntime(profile.ProfileId)
@@ -115,7 +126,7 @@ func (m *Manager) PrepareProfileExtensions(profile *Profile, chromeBinaryPath st
 		}
 	}
 
-	return nil, warnings
+	return loadPaths, warnings
 }
 func (m *Manager) RemoveExtensionFromStoppedProfiles(extensionID string) error {
 	if m == nil || m.ExtensionDAO == nil {

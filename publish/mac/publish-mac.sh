@@ -100,6 +100,7 @@ require_cmd() {
 
 require_cmd python3
 require_cmd ditto
+require_cmd codesign
 require_cmd wails
 
 if [[ -z "$VERSION" ]]; then
@@ -207,7 +208,10 @@ if [[ "$SKIP_BUILD" -ne 1 ]]; then
   echo "[3/4] Building macOS app bundle with Wails..."
   (
     cd "$ROOT_DIR"
-    wails build -s -platform "darwin/$ARCH" -o ant-chrome
+    # Wails reuses an existing bundle; files left by running it (e.g. downloaded proxy cores) break codesign.
+    rm -rf "$APP_BIN_DIR/Ant Browser.app"
+    # -m: skip go mod tidy; release builds must not rewrite go.mod or depend on module-proxy reachability.
+    wails build -s -m -platform "darwin/$ARCH" -o ant-chrome
   )
 else
   echo "[WARN] skipping build step"
@@ -240,6 +244,10 @@ if [[ -f "$CHROME_README_SRC" ]]; then
   mkdir -p "$APP_MACOS_DIR/chrome"
   cp "$CHROME_README_SRC" "$APP_MACOS_DIR/chrome/README.md"
 fi
+
+# Wails signed the bundle before the runtimes/config above were added; re-seal it (ad-hoc, unsigned build).
+codesign --force --deep --sign - "$APP_STAGE"
+codesign --verify --deep --strict "$APP_STAGE"
 
 ditto "$APP_STAGE" "$APP_EXPORT"
 rm -f "$OUTPUT_DIR/$ZIP_NAME"

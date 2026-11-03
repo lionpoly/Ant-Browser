@@ -23,6 +23,7 @@ export function CoreManagementPage() {
   // 全局设置状态
   const [settings, setSettings] = useState<BrowserSettings>({
     autoTimezoneOnStart: false,
+    checkUaCoreOnStart: false,
     userDataRoot: '',
     defaultFingerprintArgs: [],
     defaultLaunchArgs: [],
@@ -476,8 +477,10 @@ export function CoreManagementPage() {
     try {
       const newSettings: BrowserSettings = {
         autoTimezoneOnStart: settings.autoTimezoneOnStart,
+        checkUaCoreOnStart: settings.checkUaCoreOnStart,
         userDataRoot: settingsForm.userDataRoot.trim(),
         defaultFingerprintArgs: settingsForm.defaultFingerprintArgs.split('\n').map(s => s.trim()).filter(Boolean),
+        defaultFingerprintPresetId: settings.defaultFingerprintPresetId || '',
         defaultLaunchArgs: settingsForm.defaultLaunchArgs.split('\n').map(s => s.trim()).filter(Boolean),
         defaultStartUrls: settingsForm.defaultStartUrls.split('\n').map(s => s.trim()).filter(Boolean),
         lightStartEnabled: settingsForm.lightStartEnabled,

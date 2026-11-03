@@ -134,6 +134,10 @@ func (a *App) prepareBrowserStartPlanWithTimezoneLookup(input browserStartInput,
 	if err != nil {
 		return nil, err
 	}
+	if err := a.checkBrowserStartUACore(profile); err != nil {
+		profile.LastError = err.Error()
+		return nil, err
+	}
 
 	effectiveProxy, acquiredProxyBridge, releaseProxyBridge, err := a.resolveBrowserStartProxy(input, profile)
 	if err != nil {
@@ -192,13 +196,14 @@ func (a *App) prepareBrowserStartPlanWithTimezoneLookup(input browserStartInput,
 		launchTargets = nil
 		restoreLastSession = false
 	}
-	instanceArgs := buildBrowserLaunchArgs(userDataDir, assignedDebugPort, effectiveProxy, fingerprintLaunchArgs, sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs, launchTargets, restoreLastSession)
 	// 插件持久安装助手进程复用实例的调试端口与代理/指纹参数：
 	// 若此时实例浏览器尚未运行，安装助手进程就是实例浏览器本身，
 	// 缺少调试端口会导致后续正式启动被 Chrome 单实例交接、误报“就绪前退出”。
 	extensionInstallArgs := buildBrowserLaunchArgs(userDataDir, assignedDebugPort, effectiveProxy, fingerprintLaunchArgs, sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs, nil, restoreLastSession)
-	_, extensionWarnings := a.browserMgr.PrepareProfileExtensions(profile, chromeBinaryPath, userDataDir, extensionInstallArgs)
+	extensionLoadPaths, extensionWarnings := a.browserMgr.PrepareProfileExtensions(profile, chromeBinaryPath, userDataDir, extensionInstallArgs)
 	extensionWarning := joinBrowserStartExtensionWarnings(extensionWarnings)
+	instanceExtraLaunchArgs := append(append([]string{}, sanitizedExtraLaunchArgs...), browserExtensionLoadArgs(extensionLoadPaths)...)
+	instanceArgs := buildBrowserLaunchArgs(userDataDir, assignedDebugPort, effectiveProxy, fingerprintLaunchArgs, sanitizedProfileLaunchArgs, instanceExtraLaunchArgs, launchTargets, restoreLastSession)
 
 	return &browserStartPlan{
 		profile:              profile,
@@ -217,6 +222,15 @@ func (a *App) prepareBrowserStartPlanWithTimezoneLookup(input browserStartInput,
 		maxStartAttempts:     maxStartAttempts,
 		totalReadyTimeout:    totalReadyTimeout,
 	}, nil
+}
+
+// 仅加载实例目录内已持久化的插件代码；用户自定义的 --load-extension 仍会被清理。
+func browserExtensionLoadArgs(paths []string) []string {
+	paths = normalizeNonEmptyStrings(paths)
+	if len(paths) == 0 {
+		return nil
+	}
+	return []string{"--load-extension=" + strings.Join(paths, ",")}
 }
 
 func joinBrowserStartExtensionWarnings(warnings []error) string {

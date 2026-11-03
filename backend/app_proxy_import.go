@@ -302,6 +302,13 @@ func proxyURIToClashNode(raw string, index int) (map[string]interface{}, bool) {
 			node["skip-cert-verify"] = true
 		}
 		return node, true
+	case "vless":
+		node, err := proxy.VlessURIToClashNode(raw)
+		if err != nil {
+			return nil, false
+		}
+		node["name"] = name
+		return node, true
 	default:
 		return nil, false
 	}

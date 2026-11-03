@@ -1,5 +1,6 @@
 import yaml from 'js-yaml'
 import type { BrowserProxy } from '../types'
+import { isVlessURIList, parseVlessURIList } from '../pages/proxyPool/helpers.vless'
 import { CHAIN_SOCKS5_PREFIX, type ChainImportForm, type ChainHopForm, type ChainSocks5Config, type ChainSocks5HopConfig, type ClashProxy, type DirectImportForm, type ImportCandidate, type ProxyDisplayInfo } from './ProxyImportModal.types'
 
 function parseChainSocks5Config(proxyConfig: string): ChainSocks5Config | null {
@@ -159,6 +160,9 @@ export function parseClashImportText(raw: string): ClashProxy[] {
   const input = raw.trim()
   if (!input) {
     throw new Error('请输入 YAML 内容')
+  }
+  if (isVlessURIList(input)) {
+    return parseVlessURIList(input)
   }
 
   const attempts = [input]

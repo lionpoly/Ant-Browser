@@ -25,6 +25,9 @@ func proxyConfigToMapping(src string) (map[string]any, error) {
 	if strings.HasPrefix(l, "ss://") {
 		return parseSSURIToMapping(src)
 	}
+	if strings.HasPrefix(l, "vless://") {
+		return VlessURIToClashNode(src)
+	}
 
 	if strings.Contains(l, "://") && !strings.Contains(l, "type:") {
 		return nil, fmt.Errorf("URI 格式暂不支持: %s", l[:min(30, len(l))])

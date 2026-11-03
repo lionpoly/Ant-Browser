@@ -19,16 +19,18 @@ func (a *App) GetBrowserSettings() BrowserSettings {
 		defer a.browserMgr.Mutex.Unlock()
 	}
 	return BrowserSettings{
-		AutoTimezoneOnStart:    a.config.Browser.AutoTimezoneOnStart,
-		UserDataRoot:           a.config.Browser.UserDataRoot,
-		DefaultFingerprintArgs: append([]string{}, a.config.Browser.DefaultFingerprintArgs...),
-		DefaultLaunchArgs:      append([]string{}, a.config.Browser.DefaultLaunchArgs...),
-		DefaultStartURLs:       append([]string{}, a.config.Browser.DefaultStartURLs...),
-		LightStartEnabled:      browserLightStartEnabled(a.config),
-		RestoreLastSession:     a.config.Browser.RestoreLastSession,
-		StartReadyTimeoutMs:    browserStartReadyTimeoutMillis(a.config),
-		StartStableWindowMs:    browserStartStableWindowMillis(a.config),
-		DefaultConnectorType:   config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType),
+		AutoTimezoneOnStart:        a.config.Browser.AutoTimezoneOnStart,
+		CheckUACoreOnStart:         a.config.Browser.CheckUACoreOnStart,
+		UserDataRoot:               a.config.Browser.UserDataRoot,
+		DefaultFingerprintArgs:     append([]string{}, a.config.Browser.DefaultFingerprintArgs...),
+		DefaultFingerprintPresetID: a.config.Browser.DefaultFingerprintPresetID,
+		DefaultLaunchArgs:          append([]string{}, a.config.Browser.DefaultLaunchArgs...),
+		DefaultStartURLs:           append([]string{}, a.config.Browser.DefaultStartURLs...),
+		LightStartEnabled:          browserLightStartEnabled(a.config),
+		RestoreLastSession:         a.config.Browser.RestoreLastSession,
+		StartReadyTimeoutMs:        browserStartReadyTimeoutMillis(a.config),
+		StartStableWindowMs:        browserStartStableWindowMillis(a.config),
+		DefaultConnectorType:       config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType),
 	}
 }
 
@@ -39,8 +41,10 @@ func (a *App) SaveBrowserSettings(settings BrowserSettings) error {
 	}
 	log := logger.New("Browser")
 	a.config.Browser.AutoTimezoneOnStart = settings.AutoTimezoneOnStart
+	a.config.Browser.CheckUACoreOnStart = settings.CheckUACoreOnStart
 	a.config.Browser.UserDataRoot = strings.TrimSpace(settings.UserDataRoot)
 	a.config.Browser.DefaultFingerprintArgs = append([]string{}, settings.DefaultFingerprintArgs...)
+	a.config.Browser.DefaultFingerprintPresetID = strings.TrimSpace(settings.DefaultFingerprintPresetID)
 	a.config.Browser.DefaultLaunchArgs = append([]string{}, settings.DefaultLaunchArgs...)
 	if settings.DefaultStartURLs != nil {
 		a.config.Browser.DefaultStartURLs = normalizeNonEmptyStrings(settings.DefaultStartURLs)

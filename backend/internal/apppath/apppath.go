@@ -58,6 +58,23 @@ func resolveForOS(appRoot, p, goos string) string {
 	return filepath.Join(base, p)
 }
 
+// ResolveWritable 解析运行时需要写入的相对路径（含 bin/ 下载内容）。
+// detached 模式下一律落到用户状态目录，避免写入只读安装目录或破坏 macOS .app 签名。
+func ResolveWritable(appRoot, p string) string {
+	p = fsutil.NormalizePathInput(p)
+	if p == "" {
+		return ""
+	}
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	root := detect(appRoot)
+	if root.detached {
+		return filepath.Join(root.stateRoot, p)
+	}
+	return filepath.Join(root.installRoot, p)
+}
+
 // EnsureWritableLayout 为需要 detached 状态目录的已安装应用准备首启所需的可写目录，
 // 并把随包默认配置迁移到用户目录。
 func EnsureWritableLayout(appRoot string) error {

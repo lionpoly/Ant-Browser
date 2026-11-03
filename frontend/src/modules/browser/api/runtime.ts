@@ -20,9 +20,11 @@ export function createDefaultBrowserSettings(): BrowserSettings {
   return {
     userDataRoot: 'data',
     defaultFingerprintArgs: [],
+    defaultFingerprintPresetId: '',
     defaultLaunchArgs: [],
     defaultStartUrls: [],
     autoTimezoneOnStart: false,
+    checkUaCoreOnStart: false,
     lightStartEnabled: true,
     restoreLastSession: false,
     startReadyTimeoutMs: 3000,

@@ -222,7 +222,7 @@ export function ProxyPoolImportModal({
               value={importText}
               onChange={(event) => onImportTextChange(event.target.value)}
               rows={12}
-              placeholder={`proxies:\n  - name: vless-v6\n    type: vless\n    server: example.com\n    port: 443\n    uuid: your-uuid\n    ...`}
+              placeholder={`支持 Clash YAML，或每行一个 vless:// 链接\n\nproxies:\n  - name: vless-v6\n    type: vless\n    server: example.com\n    port: 443\n    uuid: your-uuid\n    ...`}
             />
           </>
         )}

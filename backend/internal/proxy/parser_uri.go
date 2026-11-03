@@ -3,6 +3,7 @@ package proxy
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -140,6 +141,9 @@ func buildOutboundVless(node string) (map[string]interface{}, error) {
 		if insecure {
 			tlsSettings[xrayTLSInsecurePinKey] = true
 		}
+		if alpn := splitCommaList(q.Get("alpn")); len(alpn) > 0 {
+			tlsSettings["alpn"] = alpn
+		}
 		if len(tlsSettings) > 0 {
 			stream["tlsSettings"] = tlsSettings
 		}
@@ -147,6 +151,12 @@ func buildOutboundVless(node string) (map[string]interface{}, error) {
 	network := q.Get("type")
 	if network == "" {
 		network = q.Get("network")
+	}
+	if network == "grpc" {
+		stream["network"] = "grpc"
+		if serviceName := firstNonEmptyQueryValue(q, "serviceName", "service-name"); serviceName != "" {
+			stream["grpcSettings"] = map[string]interface{}{"serviceName": serviceName}
+		}
 	}
 	if network == "ws" {
 		stream["network"] = "ws"
@@ -167,6 +177,90 @@ func buildOutboundVless(node string) (map[string]interface{}, error) {
 		out["streamSettings"] = stream
 	}
 	return out, nil
+}
+
+// VlessURIToClashNode 将 vless:// 分享链接转换为 Clash/Mihomo 节点
+func VlessURIToClashNode(raw string) (map[string]interface{}, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("vless 解析失败: %v", err)
+	}
+	if !strings.EqualFold(u.Scheme, "vless") {
+		return nil, fmt.Errorf("不是 vless 链接")
+	}
+	host := u.Hostname()
+	port, _ := strconv.Atoi(u.Port())
+	uuid := u.User.Username()
+	if host == "" || port < 1 || port > 65535 || uuid == "" {
+		return nil, fmt.Errorf("vless 链接缺少地址、端口或 UUID")
+	}
+	name := strings.TrimSpace(u.Fragment)
+	if name == "" {
+		name = net.JoinHostPort(host, strconv.Itoa(port))
+	}
+	node := map[string]interface{}{
+		"name":   name,
+		"type":   "vless",
+		"server": host,
+		"port":   port,
+		"uuid":   uuid,
+	}
+	q := u.Query()
+	if flow := strings.TrimSpace(q.Get("flow")); flow != "" {
+		node["flow"] = flow
+	}
+
+	sec := strings.ToLower(strings.TrimSpace(q.Get("security")))
+	if sec == "tls" || sec == "reality" {
+		node["tls"] = true
+		if sni := firstNonEmptyQueryValue(q, "sni", "peer", "servername"); sni != "" {
+			node["servername"] = sni
+		}
+		if fingerprint := firstNonEmptyQueryValue(q, "fp", "client-fingerprint", "fingerprint"); fingerprint != "" {
+			node["client-fingerprint"] = fingerprint
+		}
+		if alpn := splitCommaList(q.Get("alpn")); len(alpn) > 0 {
+			node["alpn"] = alpn
+		}
+		if queryBool(q, "insecure", "allowInsecure") {
+			node["skip-cert-verify"] = true
+		}
+	}
+	if sec == "reality" {
+		realityOpts := map[string]interface{}{}
+		if publicKey := firstNonEmptyQueryValue(q, "pbk", "public-key", "publicKey"); publicKey != "" {
+			realityOpts["public-key"] = publicKey
+		}
+		if shortID := firstNonEmptyQueryValue(q, "sid", "short-id", "shortId"); shortID != "" {
+			realityOpts["short-id"] = shortID
+		}
+		node["reality-opts"] = realityOpts
+	}
+
+	network := strings.ToLower(firstNonEmptyQueryValue(q, "type", "network"))
+	switch network {
+	case "", "tcp", "none":
+	case "ws":
+		node["network"] = "ws"
+		wsOpts := map[string]interface{}{}
+		if path := q.Get("path"); path != "" {
+			wsOpts["path"] = path
+		}
+		if hostHeader := strings.TrimSpace(q.Get("host")); hostHeader != "" {
+			wsOpts["headers"] = map[string]interface{}{"Host": hostHeader}
+		}
+		if len(wsOpts) > 0 {
+			node["ws-opts"] = wsOpts
+		}
+	case "grpc":
+		node["network"] = "grpc"
+		if serviceName := firstNonEmptyQueryValue(q, "serviceName", "service-name"); serviceName != "" {
+			node["grpc-opts"] = map[string]interface{}{"grpc-service-name": serviceName}
+		}
+	default:
+		return nil, fmt.Errorf("暂不支持 vless 传输方式: %s", network)
+	}
+	return node, nil
 }
 
 func buildOutboundHysteria2(node string) (map[string]interface{}, error) {

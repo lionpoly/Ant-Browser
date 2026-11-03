@@ -76,16 +76,18 @@ type Tab struct {
 
 // Settings 浏览器全局设置
 type Settings struct {
-	AutoTimezoneOnStart    bool     `json:"autoTimezoneOnStart"`
-	UserDataRoot           string   `json:"userDataRoot"`
-	DefaultFingerprintArgs []string `json:"defaultFingerprintArgs"`
-	DefaultLaunchArgs      []string `json:"defaultLaunchArgs"`
-	DefaultStartURLs       []string `json:"defaultStartUrls"`
-	LightStartEnabled      bool     `json:"lightStartEnabled"`
-	RestoreLastSession     bool     `json:"restoreLastSession"`
-	StartReadyTimeoutMs    int      `json:"startReadyTimeoutMs"`
-	StartStableWindowMs    int      `json:"startStableWindowMs"`
-	DefaultConnectorType   string   `json:"defaultConnectorType"`
+	AutoTimezoneOnStart        bool     `json:"autoTimezoneOnStart"`
+	CheckUACoreOnStart         bool     `json:"checkUaCoreOnStart"`
+	UserDataRoot               string   `json:"userDataRoot"`
+	DefaultFingerprintArgs     []string `json:"defaultFingerprintArgs"`
+	DefaultFingerprintPresetID string   `json:"defaultFingerprintPresetId"`
+	DefaultLaunchArgs          []string `json:"defaultLaunchArgs"`
+	DefaultStartURLs           []string `json:"defaultStartUrls"`
+	LightStartEnabled          bool     `json:"lightStartEnabled"`
+	RestoreLastSession         bool     `json:"restoreLastSession"`
+	StartReadyTimeoutMs        int      `json:"startReadyTimeoutMs"`
+	StartStableWindowMs        int      `json:"startStableWindowMs"`
+	DefaultConnectorType       string   `json:"defaultConnectorType"`
 }
 
 // CoreInput 内核配置输入

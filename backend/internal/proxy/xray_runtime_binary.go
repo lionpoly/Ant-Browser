@@ -45,7 +45,10 @@ func (m *XrayManager) resolveBinary() (string, error) {
 		platformDirs = append(platformDirs, "darwin-amd64")
 	}
 
-	searchDirs := make([]string, 0, len(platformDirs)*4)
+	searchDirs := make([]string, 0, len(platformDirs)*5)
+	if dir := downloadedCoreDir(m.AppRoot, platformDirs[0], "xray"); dir != "" {
+		searchDirs = append(searchDirs, dir)
+	}
 	if m.AppRoot != "" {
 		for _, platformDir := range platformDirs {
 			searchDirs = append(searchDirs,

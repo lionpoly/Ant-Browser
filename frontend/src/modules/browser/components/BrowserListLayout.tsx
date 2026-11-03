@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
 import { Archive, CheckCircle, ChevronRight, ChevronUp, Edit2, FolderOpen, LayoutGrid, List, Play, Plus, RefreshCw, Sliders, Star, Trash2, Upload, XCircle } from 'lucide-react'
 
-import { Button, Card, FormItem, Input, Modal, Switch, Table, Textarea } from '../../../shared/components'
+import { Button, Card, FormItem, Input, Modal, Select, Switch, Table, Textarea } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 
 import type { BrowserCore, BrowserCoreInput, BrowserGroupWithCount, BrowserProxy, BrowserSettings } from '../types'
+import { FINGERPRINT_PRESETS } from '../utils/fingerprintSerializer'
 import { InstanceFilterBar } from './InstanceFilterBar'
 import type { InstanceFilters } from './InstanceFilterBar'
 
@@ -261,6 +262,16 @@ export function BrowserListSettingsModal({
             placeholder="data"
           />
         </FormItem>
+        <FormItem label="默认预设" hint="新增实例时自动套用该快速预设（每个实例生成新的指纹种子），之后仍可在实例里修改">
+          <Select
+            value={settings.defaultFingerprintPresetId || ''}
+            onChange={(event) => onSettingsChange({ defaultFingerprintPresetId: event.target.value })}
+            options={[
+              { value: '', label: '不使用默认预设' },
+              ...FINGERPRINT_PRESETS.map(preset => ({ value: preset.id, label: preset.name })),
+            ]}
+          />
+        </FormItem>
         <FormItem label="默认指纹参数" hint="每行一个参数">
           <Textarea
             value={fingerprintText}
@@ -292,6 +303,16 @@ export function BrowserListSettingsModal({
               aria-label="启动前检查并更新时区"
               checked={settings.autoTimezoneOnStart}
               onChange={(checked) => onSettingsChange({ autoTimezoneOnStart: checked })}
+            />
+          </div>
+        </FormItem>
+        <FormItem label="启动前检查 UA 浏览器内核" hint="全局生效。实例启动参数中的 UA 声明的 Chrome 版本与实例内核不一致时阻止启动，并提示下载对应内核或将 UA 版本改为内核版本。">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--color-border-default)] px-3 py-2">
+            <span className="text-sm text-[var(--color-text-primary)]">版本不一致时阻止启动</span>
+            <Switch
+              aria-label="启动前检查 UA 浏览器内核"
+              checked={settings.checkUaCoreOnStart}
+              onChange={(checked) => onSettingsChange({ checkUaCoreOnStart: checked })}
             />
           </div>
         </FormItem>

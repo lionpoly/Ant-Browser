@@ -12,6 +12,7 @@ import { createBrowserProfileCopyOptions, isBrowserProfileCopyOptionsValid } fro
 import { buildBrowserProfileCopyName } from '../copyName'
 import { resolveActionFeedback } from '../utils/actionErrors'
 import { BrowserListDialogs } from './browserList/BrowserListDialogs'
+import { UACoreMismatchModal, type UACoreMismatchState } from './browserList/UACoreMismatchModal'
 import { useBrowserListDerived, useBrowserListViewState } from './browserList/useBrowserListViewState'
 import { useBrowserListSettings } from './browserList/useBrowserListSettings'
 import { useBrowserListData } from './browserList/useBrowserListData'
@@ -62,6 +63,7 @@ export function BrowserListPage() {
   const [proxyErrorMsg, setProxyErrorMsg] = useState('')
   const [opError, setOpError] = useState('')
   const [pendingStartId, setPendingStartId] = useState<string | null>(null)
+  const [uaCoreMismatch, setUACoreMismatch] = useState<UACoreMismatchState | null>(null)
 
   // 关键字弹窗
   const [kwModal, setKwModal] = useState<{ open: boolean; profile: BrowserProfile | null }>({ open: false, profile: null })
@@ -175,6 +177,7 @@ export function BrowserListPage() {
     updatePendingIds,
     mergeProfileState,
     loadProfiles,
+    onUACoreMismatch: (profileId, message) => setUACoreMismatch({ profileId, message }),
   })
   // 批量操作
   const toggleSelect = (profileId: string) => {
@@ -676,6 +679,12 @@ export function BrowserListPage() {
             setCoreValidation(null)
           }
         }}
+      />
+
+      <UACoreMismatchModal
+        state={uaCoreMismatch}
+        onClose={() => setUACoreMismatch(null)}
+        onRetryStart={(profileId) => void handleStart(profileId)}
       />
 
       <BrowserListDialogs

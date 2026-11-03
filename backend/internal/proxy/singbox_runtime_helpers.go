@@ -40,7 +40,10 @@ func (m *SingBoxManager) resolveBinary() (string, error) {
 	}
 	platformDir := fmt.Sprintf("%s-%s", goruntime.GOOS, goruntime.GOARCH)
 
-	searchDirs := make([]string, 0, 4)
+	searchDirs := make([]string, 0, 5)
+	if dir := downloadedCoreDir(m.AppRoot, platformDir, "sing-box"); dir != "" {
+		searchDirs = append(searchDirs, dir)
+	}
 	if m.AppRoot != "" {
 		searchDirs = append(searchDirs,
 			filepath.Join(m.AppRoot, "bin", platformDir),

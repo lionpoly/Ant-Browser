@@ -5,7 +5,7 @@ import { Button, Card, ConfirmModal, FormItem, Input, Modal, Select, Textarea, t
 import type { BrowserCore, BrowserFingerprintCapabilityReport, BrowserFingerprintCapabilityRow, BrowserFingerprintCheckResult, BrowserProfileInput, BrowserProxy, BrowserGroup, ProxyLocationResolveResult } from '../types'
 import { browserProxyResolveLocation, checkBrowserProfileFingerprint, createBrowserProfile, fetchAllTags, fetchBrowserCores, fetchBrowserProfileFingerprintMatrix, fetchBrowserProfiles, fetchBrowserProxies, fetchBrowserSettings, fetchGroups, openBrowserFingerprintCheck, openUserDataDir, updateBrowserProfile, validateProxyConfig } from '../api'
 import { FingerprintPanel } from '../components/FingerprintPanel'
-import { applyLocaleToFingerprintArgs, validateFingerprintArgs, withAdaptiveDefaultWindowSize } from '../utils/fingerprintSerializer'
+import { applyLocaleToFingerprintArgs, fingerprintArgsFromPreset, validateFingerprintArgs, withAdaptiveDefaultWindowSize, type FingerprintEngine } from '../utils/fingerprintSerializer'
 import { TagInput } from '../components/TagInput'
 import { GroupManagerModal } from '../components/GroupManagerModal'
 import { ProfileCookiesModal } from '../components/ProfileCookiesModal'
@@ -21,6 +21,10 @@ const RESTORE_LAST_SESSION_OPTIONS = [
 ]
 type ProxySourceMode = 'pool' | 'local'
 type BrowserProfileEditForm = BrowserProfileInput & { lastLaunchArgs?: string[] }
+
+function resolveFingerprintEngine(core?: BrowserCore): FingerprintEngine {
+  return core?.fingerprintEngine === 'cloakbrowser' || (!core?.fingerprintEngine && /cloakbrowser/i.test(`${core?.coreName || ''} ${core?.corePath || ''}`)) ? 'cloakbrowser' : 'fingerprint-chromium'
+}
 
 function normalizeLaunchArgs(args: string[]): string[] {
   return (args || []).map(item => item.trim()).filter(Boolean)
@@ -296,13 +300,16 @@ export function BrowserEditPage() {
 
       if (isCreate) {
         const resolved = resolvePoolProxySelection('', '', proxyList)
+        const defaultCore = coreList.find(core => core.isDefault) || coreList[0]
+        const defaultFingerprintArgs = settings.defaultFingerprintArgs || []
+        const presetArgs = fingerprintArgsFromPreset(settings.defaultFingerprintPresetId, defaultFingerprintArgs, resolveFingerprintEngine(defaultCore))
         setProxyMode('pool')
         setFormData((prev) => ({
           ...prev,
           proxyId: resolved.proxyId || directProxyID,
           proxyConfig: '',
           restoreLastSession: '',
-          fingerprintArgs: withAdaptiveDefaultWindowSize(settings.defaultFingerprintArgs || []),
+          fingerprintArgs: withAdaptiveDefaultWindowSize(presetArgs || defaultFingerprintArgs),
         }))
         setLaunchArgsText(resolvedDefaultLaunchArgs.join('\n'))
         return
@@ -337,7 +344,7 @@ export function BrowserEditPage() {
   }, [id, isCreate])
 
   const selectedCore = cores.find(core => core.coreId === formData.coreId) || cores.find(core => core.isDefault) || cores[0]
-  const fingerprintEngine = selectedCore?.fingerprintEngine === 'cloakbrowser' || (!selectedCore?.fingerprintEngine && /cloakbrowser/i.test(`${selectedCore?.coreName || ''} ${selectedCore?.corePath || ''}`)) ? 'cloakbrowser' : 'fingerprint-chromium'
+  const fingerprintEngine = resolveFingerprintEngine(selectedCore)
   const fingerprintArgsKey = formData.fingerprintArgs.join('\n')
 
   useEffect(() => {

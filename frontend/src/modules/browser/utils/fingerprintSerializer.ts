@@ -627,7 +627,134 @@ export const FINGERPRINT_PRESETS: FingerprintPreset[] = [
       ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
     },
   },
+  {
+    id: 'win-chrome-us-east-office',
+    name: 'Windows / Chrome / 美国东部-办公',
+    description: '模拟美国东部（纽约）办公室 Windows 用户，英文环境，1920x1080',
+    config: {
+      brand: 'Chrome',
+      platform: 'windows',
+      lang: 'en-US',
+      timezone: 'America/New_York',
+      resolution: '1920,1080',
+      hardwareConcurrency: '8',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'win-chrome-us-east-laptop',
+    name: 'Windows / Chrome / 美国东部-家用笔记本',
+    description: '模拟美国东部家庭用户的入门笔记本，英文环境，1366x768',
+    config: {
+      brand: 'Chrome',
+      platform: 'windows',
+      lang: 'en-US',
+      timezone: 'America/New_York',
+      resolution: '1366,768',
+      hardwareConcurrency: '4',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'win-edge-us-central-enterprise',
+    name: 'Windows / Edge / 美国中部-企业',
+    description: '模拟美国中部（芝加哥）企业 Windows 用户，Edge 浏览器，英文环境',
+    config: {
+      brand: 'Edge',
+      platform: 'windows',
+      lang: 'en-US',
+      timezone: 'America/Chicago',
+      resolution: '1920,1080',
+      hardwareConcurrency: '8',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'mac-chrome-us-central',
+    name: 'macOS / Chrome / 美国中部',
+    description: '模拟美国中部（芝加哥）Mac 用户，英文环境，1440x900',
+    config: {
+      brand: 'Chrome',
+      platform: 'macos',
+      lang: 'en-US',
+      timezone: 'America/Chicago',
+      resolution: '1440,900',
+      hardwareConcurrency: '8',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'win-chrome-us-mountain',
+    name: 'Windows / Chrome / 美国山地（丹佛）',
+    description: '模拟美国山地时区（丹佛）Windows 用户，英文环境，1600x900',
+    config: {
+      brand: 'Chrome',
+      platform: 'windows',
+      lang: 'en-US',
+      timezone: 'America/Denver',
+      resolution: '1600,900',
+      hardwareConcurrency: '6',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'win-chrome-us-arizona',
+    name: 'Windows / Chrome / 美国亚利桑那（凤凰城）',
+    description: '模拟亚利桑那（凤凰城，无夏令时）Windows 用户，英文环境，1920x1080',
+    config: {
+      brand: 'Chrome',
+      platform: 'windows',
+      lang: 'en-US',
+      timezone: 'America/Phoenix',
+      resolution: '1920,1080',
+      hardwareConcurrency: '8',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'mac-chrome-us-west-creator',
+    name: 'macOS / Chrome / 美国西部-创作者',
+    description: '模拟美国西部（洛杉矶）内容创作者 Mac 用户，英文环境，2560x1440',
+    config: {
+      brand: 'Chrome',
+      platform: 'macos',
+      lang: 'en-US',
+      timezone: 'America/Los_Angeles',
+      resolution: '2560,1440',
+      hardwareConcurrency: '10',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
+  {
+    id: 'linux-chrome-us-west-dev',
+    name: 'Linux / Chrome / 美国西部-开发者',
+    description: '模拟美国西部（硅谷）Linux 开发者，英文环境，1920x1080',
+    config: {
+      brand: 'Chrome',
+      platform: 'linux',
+      lang: 'en-US',
+      timezone: 'America/Los_Angeles',
+      resolution: '1920,1080',
+      hardwareConcurrency: '12',
+      webrtcPolicy: 'disable_non_proxied_udp',
+      ...EFFECTIVE_RUNTIME_NOISE_CONFIG,
+    },
+  },
 ]
+
+// 与「快速预设」下拉一致：套用预设并生成新种子，保留基础参数里无法识别的自定义参数。
+export function fingerprintArgsFromPreset(presetId: string | undefined, baseArgs: string[], engine: FingerprintEngine = 'fingerprint-chromium'): string[] | null {
+  const preset = FINGERPRINT_PRESETS.find(item => item.id === (presetId || '').trim())
+  if (!preset) return null
+  return serialize({ ...preset.config, seed: randomFingerprintSeed(), unknownArgs: deserialize(baseArgs || []).unknownArgs }, engine)
+}
 
 export function applyLocaleToFingerprintArgs(args: string[], lang: string, timezone: string, engine: FingerprintEngine = 'fingerprint-chromium'): string[] {
   const nextConfig = deserialize(args || [])

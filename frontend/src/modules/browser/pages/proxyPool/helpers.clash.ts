@@ -3,6 +3,7 @@ import type { BrowserProxy } from '../../types'
 import type { ClashProxy, ImportCandidate, ProxyDisplayInfo } from './helpers.types'
 import { BUILTIN_PROXIES } from './helpers.types'
 import { parseChainSocks5Config } from './helpers.chain'
+import { isVlessURIList, parseVlessURIList } from './helpers.vless'
 
 export function ensureBuiltinProxies(proxies: BrowserProxy[]): BrowserProxy[] {
   const result = [...proxies]
@@ -131,6 +132,9 @@ export function parseClashImportText(raw: string): ClashProxy[] {
   const input = raw.trim()
   if (!input) {
     throw new Error('请输入 YAML 内容')
+  }
+  if (isVlessURIList(input)) {
+    return parseVlessURIList(input)
   }
 
   const attempts = [input]

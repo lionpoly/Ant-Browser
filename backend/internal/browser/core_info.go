@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -40,6 +41,10 @@ func (m *Manager) GetChromeVersion(corePath string) string {
 			if version != "" {
 				return version
 			}
+		}
+		// macOS 内核只在 *.app/Contents/Info.plist 中记录版本
+		if version := chromeVersionFromAppBundle(baseDir); version != "" {
+			return version
 		}
 		return ""
 	}
@@ -97,4 +102,26 @@ func (m *Manager) GetCoresExtendedInfo() []CoreExtendedInfo {
 		result = append(result, info)
 	}
 	return result
+}
+
+var appBundleShortVersionPattern = regexp.MustCompile(`<key>CFBundleShortVersionString</key>\s*<string>\s*([0-9][0-9.]*)\s*</string>`)
+
+// chromeVersionFromAppBundle 读取 baseDir 下 *.app 的 Info.plist（XML 格式）中的 CFBundleShortVersionString。
+func chromeVersionFromAppBundle(baseDir string) string {
+	matches, _ := filepath.Glob(filepath.Join(baseDir, "*.app", "Contents", "Info.plist"))
+	for _, plistPath := range matches {
+		f, err := os.Open(plistPath)
+		if err != nil {
+			continue
+		}
+		data, readErr := io.ReadAll(io.LimitReader(f, 1<<20))
+		f.Close()
+		if readErr != nil {
+			continue
+		}
+		if match := appBundleShortVersionPattern.FindSubmatch(data); len(match) == 2 {
+			return string(match[1])
+		}
+	}
+	return ""
 }

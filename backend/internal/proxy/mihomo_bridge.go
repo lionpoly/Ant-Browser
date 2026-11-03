@@ -466,6 +466,9 @@ func (m *ClashManager) resolveMihomoBinary() (string, error) {
 			)
 		}
 	}
+	if dir := downloadedCoreDir(m.AppRoot, runtime.GOOS+"-"+runtime.GOARCH, "mihomo"); dir != "" {
+		candidates = append(candidates, filepath.Join(dir, "mihomo.exe"), filepath.Join(dir, "mihomo"))
+	}
 	if m.AppRoot != "" {
 		candidates = append(candidates,
 			filepath.Join(m.AppRoot, "bin", "mihomo.exe"),

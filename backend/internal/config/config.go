@@ -177,27 +177,31 @@ type BrowserBookmark struct {
 }
 
 type BrowserConfig struct {
-	AutoTimezoneOnStart    bool                   `yaml:"auto_timezone_on_start"`
-	UserDataRoot           string                 `yaml:"user_data_root"`
-	DefaultFingerprintArgs []string               `yaml:"default_fingerprint_args"`
-	DefaultLaunchArgs      []string               `yaml:"default_launch_args"`
-	DefaultStartURLs       []string               `yaml:"default_start_urls"`
-	LightStartEnabled      *bool                  `yaml:"light_start_enabled,omitempty"`
-	RestoreLastSession     bool                   `yaml:"restore_last_session"`
-	StartReadyTimeoutMs    int                    `yaml:"start_ready_timeout_ms,omitempty"`
-	StartStableWindowMs    int                    `yaml:"start_stable_window_ms,omitempty"`
-	DefaultBookmarks       []BrowserBookmark      `yaml:"default_bookmarks,omitempty"`
-	Cores                  []BrowserCore          `yaml:"cores,omitempty"`
-	Proxies                []BrowserProxy         `yaml:"proxies,omitempty"`
-	Profiles               []BrowserProfileConfig `yaml:"profiles,omitempty"`
-	ChromeBinaryPath       string                 `yaml:"chrome_binary_path,omitempty"`
-	ClashBinaryPath        string                 `yaml:"clash_binary_path,omitempty"`
-	XrayBinaryPath         string                 `yaml:"xray_binary_path,omitempty"`
-	SingBoxBinaryPath      string                 `yaml:"singbox_binary_path,omitempty"`
-	CoreRoot               string                 `yaml:"core_root,omitempty"`
-	DefaultCoreId          string                 `yaml:"default_core_id,omitempty"`
-	DefaultConnectorType   string                 `yaml:"default_connector_type,omitempty"`
-	Environments           []BrowserEnvironment   `yaml:"environments,omitempty"`
+	AutoTimezoneOnStart bool `yaml:"auto_timezone_on_start"`
+	// 启动前检查实例 UA 声明的 Chrome 主版本与实际内核是否一致，不一致则阻止启动。
+	CheckUACoreOnStart     bool     `yaml:"check_ua_core_on_start,omitempty"`
+	UserDataRoot           string   `yaml:"user_data_root"`
+	DefaultFingerprintArgs []string `yaml:"default_fingerprint_args"`
+	// 新增实例时默认套用的快速预设 ID（前端 FINGERPRINT_PRESETS），空表示不使用。
+	DefaultFingerprintPresetID string                 `yaml:"default_fingerprint_preset_id,omitempty"`
+	DefaultLaunchArgs          []string               `yaml:"default_launch_args"`
+	DefaultStartURLs           []string               `yaml:"default_start_urls"`
+	LightStartEnabled          *bool                  `yaml:"light_start_enabled,omitempty"`
+	RestoreLastSession         bool                   `yaml:"restore_last_session"`
+	StartReadyTimeoutMs        int                    `yaml:"start_ready_timeout_ms,omitempty"`
+	StartStableWindowMs        int                    `yaml:"start_stable_window_ms,omitempty"`
+	DefaultBookmarks           []BrowserBookmark      `yaml:"default_bookmarks,omitempty"`
+	Cores                      []BrowserCore          `yaml:"cores,omitempty"`
+	Proxies                    []BrowserProxy         `yaml:"proxies,omitempty"`
+	Profiles                   []BrowserProfileConfig `yaml:"profiles,omitempty"`
+	ChromeBinaryPath           string                 `yaml:"chrome_binary_path,omitempty"`
+	ClashBinaryPath            string                 `yaml:"clash_binary_path,omitempty"`
+	XrayBinaryPath             string                 `yaml:"xray_binary_path,omitempty"`
+	SingBoxBinaryPath          string                 `yaml:"singbox_binary_path,omitempty"`
+	CoreRoot                   string                 `yaml:"core_root,omitempty"`
+	DefaultCoreId              string                 `yaml:"default_core_id,omitempty"`
+	DefaultConnectorType       string                 `yaml:"default_connector_type,omitempty"`
+	Environments               []BrowserEnvironment   `yaml:"environments,omitempty"`
 }
 
 type BrowserCore struct {

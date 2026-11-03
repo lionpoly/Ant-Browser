@@ -20,6 +20,9 @@ const externalExtensionRegistryRoot = `Software\Google\Chrome\Extensions`
 
 var externalExtensionInstallMutex sync.Mutex
 
+// Windows 通过外部插件注册表持久安装，启动时无需额外加载。
+const extensionLoadFromLaunchArgs = false
+
 type externalExtensionRegistryState struct {
 	keyPath       string
 	existed       bool

@@ -230,9 +230,13 @@ export interface BrowserTab {
 export interface BrowserSettings {
   userDataRoot: string
   defaultFingerprintArgs: string[]
+  // 新增实例时默认套用的快速预设 ID，空字符串表示不使用
+  defaultFingerprintPresetId?: string
   defaultLaunchArgs: string[]
   defaultStartUrls: string[]
   autoTimezoneOnStart: boolean
+  // 启动前检查 UA 声明的 Chrome 版本与实例内核是否一致
+  checkUaCoreOnStart: boolean
   lightStartEnabled: boolean
   restoreLastSession: boolean
   startReadyTimeoutMs: number

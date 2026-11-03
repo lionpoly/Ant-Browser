@@ -402,6 +402,10 @@ export function BrowserInstanceStop(arg1) {
   return window['go']['main']['App']['BrowserInstanceStop'](arg1);
 }
 
+export function BrowserProfileAlignUAToCore(arg1) {
+  return window['go']['main']['App']['BrowserProfileAlignUAToCore'](arg1);
+}
+
 export function BrowserProfileBatchRemoveTags(arg1, arg2) {
   return window['go']['main']['App']['BrowserProfileBatchRemoveTags'](arg1, arg2);
 }

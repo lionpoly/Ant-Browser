@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"ant-chrome/backend/internal/apppath"
 	"ant-chrome/backend/internal/fsutil"
 	"context"
 	"crypto/sha256"
@@ -14,6 +15,15 @@ import (
 	"strings"
 	"time"
 )
+
+// downloadedCoreDir 返回「下载代理内核」的安装目录；macOS .app 等 detached 模式下位于用户状态目录，
+// 必须与 app_proxy_core_download.go 的 proxyCoreInstallDir 保持一致。
+func downloadedCoreDir(appRoot string, platformDir string, core string) string {
+	if appRoot == "" {
+		return ""
+	}
+	return apppath.ResolveWritable(appRoot, filepath.Join("bin", platformDir, core))
+}
 
 func computeNodeKey(src string) string {
 	h := sha256.Sum256([]byte(strings.TrimSpace(src)))
