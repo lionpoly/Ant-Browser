@@ -23,6 +23,8 @@ import { fetchOpenListSettings } from './channels/openlist/api'
 import type { OpenListConnection } from './channels/openlist/api'
 import { fetchS3Settings } from './channels/s3/api'
 import type { S3Connection } from './channels/s3/api'
+import { fetchNutstoreSettings } from './channels/nutstore/api'
+import type { NutstoreConnection } from './channels/nutstore/api'
 import { importBrowserProfilePackageWithOptions } from '../browser/api/profiles'
 import type { BrowserProfilePackageImportAction, BrowserProfilePackageImportPreview } from '../browser/types'
 import { createBackupRouteState } from './flow'
@@ -60,6 +62,7 @@ export function BackupPage() {
   const [openListConfigModalOpen, setOpenListConfigModalOpen] = useState(false)
   const [openListConnection, setOpenListConnection] = useState<OpenListConnection | null>(null)
   const [s3Connection, setS3Connection] = useState<S3Connection | null>(null)
+  const [nutstoreConnection, setNutstoreConnection] = useState<NutstoreConnection | null>(null)
   const [localBackupDirectory, setLocalBackupDirectory] = useState('')
   const [pendingBackupTypes, setPendingBackupTypes] = useState<BackupTypeSelection | null>(null)
   const [pendingProfileIds, setPendingProfileIds] = useState<string[]>([])
@@ -94,7 +97,7 @@ export function BackupPage() {
   useEffect(() => {
     let active = true
     setConnectionsLoading(true)
-    void Promise.allSettled([fetchOpenListSettings(), fetchS3Settings(), fetchLocalBackupSettings()]).then(([openListResult, s3Result, localResult]) => {
+    void Promise.allSettled([fetchOpenListSettings(), fetchS3Settings(), fetchLocalBackupSettings(), fetchNutstoreSettings()]).then(([openListResult, s3Result, localResult, nutstoreResult]) => {
       if (!active) return
       if (openListResult.status === 'fulfilled') {
         const settings = openListResult.value
@@ -117,6 +120,12 @@ export function BackupPage() {
       if (localResult.status === 'fulfilled') {
         setLocalBackupDirectory(localResult.value.localDirectory)
       }
+      if (nutstoreResult.status === 'fulfilled') {
+        const settings = nutstoreResult.value
+        if (settings.passwordConfigured && settings.username.trim()) {
+          setNutstoreConnection({ remotePath: settings.remotePath, username: settings.username, uploadRateLimitMBps: settings.uploadRateLimitMBps })
+        }
+      }
     }).finally(() => {
       if (active) setConnectionsLoading(false)
     })
@@ -138,6 +147,9 @@ export function BackupPage() {
     if (resume.s3Connection !== undefined) {
       setS3Connection(resume.s3Connection)
     }
+    if (resume.nutstoreConnection !== undefined) {
+      setNutstoreConnection(resume.nutstoreConnection)
+    }
     navigate(location.pathname, { replace: true, state: null })
   }, [location.key, location.pathname, location.state, navigate])
 
@@ -154,7 +166,7 @@ export function BackupPage() {
         return
       }
       const localSaved = res.localSaved === true || (destinations.local === true && Boolean(res.zipPath))
-      const remoteUploaded = res.remoteUploaded === true || ((destinations.openlist === true || destinations.s3 === true) && Boolean(res.remoteName))
+      const remoteUploaded = res.remoteUploaded === true || ((destinations.openlist === true || destinations.s3 === true || destinations.nutstore === true) && Boolean(res.remoteName))
       const fileHint = Number.isFinite(res.fileCount) && (res.fileCount || 0) > 0
         ? `，共 ${res.fileCount} 个文件`
         : ''
@@ -232,9 +244,18 @@ export function BackupPage() {
     if (destinations.s3 === true && !s3Connection) {
       setBackupTypeModalOpen(false)
       navigate('/system/backup/s3', {
-        state: createBackupRouteState(destinations, pendingProfileIds, configuredOpenListConnection, s3Connection),
+        state: createBackupRouteState(destinations, pendingProfileIds, configuredOpenListConnection, s3Connection, nutstoreConnection),
       })
       toast.info('请先配置 S3，再开始备份')
+      return
+    }
+
+    if (destinations.nutstore === true && !nutstoreConnection) {
+      setBackupTypeModalOpen(false)
+      navigate('/system/backup/nutstore', {
+        state: createBackupRouteState(destinations, pendingProfileIds, configuredOpenListConnection, s3Connection, nutstoreConnection),
+      })
+      toast.info('请先配置坚果云，再开始备份')
       return
     }
 
@@ -254,6 +275,7 @@ export function BackupPage() {
     pendingBackupTypes,
     pendingProfileIds,
     s3Connection,
+    nutstoreConnection,
   ])
 
   const handleBackupTypeConfirm = (destinations: BackupTypeSelection) => {
@@ -277,9 +299,18 @@ export function BackupPage() {
       setPendingBackupTypes(destinations)
       setBackupTypeModalOpen(false)
       navigate('/system/backup/s3', {
-        state: createBackupRouteState(destinations, pendingProfileIds, openListConnection, s3Connection),
+        state: createBackupRouteState(destinations, pendingProfileIds, openListConnection, s3Connection, nutstoreConnection),
       })
       toast.info('请先配置 S3，再开始备份')
+      return
+    }
+    if (destinations.nutstore === true && !nutstoreConnection) {
+      setPendingBackupTypes(destinations)
+      setBackupTypeModalOpen(false)
+      navigate('/system/backup/nutstore', {
+        state: createBackupRouteState(destinations, pendingProfileIds, openListConnection, s3Connection, nutstoreConnection),
+      })
+      toast.info('请先配置坚果云，再开始备份')
       return
     }
     const profileIds = pendingProfileIds
@@ -447,6 +478,7 @@ export function BackupPage() {
       <BackupHistoryTable
         configuredConnection={openListConnection}
         configuredS3Connection={s3Connection}
+        configuredNutstoreConnection={nutstoreConnection}
         refreshToken={historyRefreshToken}
         onBusyChange={setHistoryBusy}
         onLocalDirectoryChange={setLocalBackupDirectory}
@@ -551,6 +583,10 @@ export function BackupPage() {
             navigate('/system/backup/s3')
             return
           }
+          if (channelId === 'nutstore') {
+            navigate('/system/backup/nutstore')
+            return
+          }
           if (channelId === 'openlist') {
             openListConfigurationCompletedRef.current = false
             openListConfiguredConnectionRef.current = null
@@ -580,6 +616,10 @@ export function BackupPage() {
             summary: s3Connection
               ? `${s3Connection.bucket}${s3Connection.prefix ? `/${s3Connection.prefix}` : ''}`
               : undefined,
+          },
+          nutstore: {
+            configured: Boolean(nutstoreConnection),
+            summary: nutstoreConnection ? `${nutstoreConnection.username} · ${nutstoreConnection.remotePath}` : undefined,
           },
           local: {
             configured: Boolean(localBackupDirectory.trim()),

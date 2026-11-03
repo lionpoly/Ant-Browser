@@ -192,6 +192,14 @@ func normalizeConfig(config *Config) {
 	config.Backup.Channels.S3.AccessKeyID = strings.TrimSpace(config.Backup.Channels.S3.AccessKeyID)
 	config.Backup.Channels.S3.SecretAccessKey = strings.TrimSpace(config.Backup.Channels.S3.SecretAccessKey)
 	config.Backup.Channels.S3.SessionToken = strings.TrimSpace(config.Backup.Channels.S3.SessionToken)
+	config.Backup.Channels.Nutstore.RemotePath = strings.TrimSpace(config.Backup.Channels.Nutstore.RemotePath)
+	if config.Backup.Channels.Nutstore.RemotePath == "" {
+		config.Backup.Channels.Nutstore.RemotePath = defaultConfig.Backup.Channels.Nutstore.RemotePath
+	}
+	config.Backup.Channels.Nutstore.Username = strings.TrimSpace(config.Backup.Channels.Nutstore.Username)
+	if config.Backup.Channels.Nutstore.UploadRateLimitMBps < 0 {
+		config.Backup.Channels.Nutstore.UploadRateLimitMBps = 0
+	}
 	if strings.TrimSpace(config.Backup.Schedule.DailyTime) == "" {
 		config.Backup.Schedule.DailyTime = defaultConfig.Backup.Schedule.DailyTime
 	} else {
@@ -348,6 +356,9 @@ func DefaultConfig() *Config {
 				},
 				S3: S3ChannelConfig{
 					Region: "us-east-1",
+				},
+				Nutstore: NutstoreChannelConfig{
+					RemotePath: "我的坚果云/ant-browser-backups",
 				},
 			},
 			Schedule: BackupScheduleConfig{

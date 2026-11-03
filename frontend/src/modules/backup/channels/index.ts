@@ -1,4 +1,4 @@
-import { Cloud, Database, HardDrive } from 'lucide-react'
+import { Cloud, UploadCloud, Database, HardDrive } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface BackupChannelDefinition {
@@ -34,6 +34,14 @@ export const backupChannelDefinitions = [
     available: true,
     configurable: true,
     icon: Database,
+  },
+  {
+    id: 'nutstore',
+    label: '坚果云 WebDAV',
+    description: '上传备份文件到坚果云',
+    available: true,
+    configurable: true,
+    icon: UploadCloud,
   },
 ] as const satisfies readonly BackupChannelDefinition[]
 

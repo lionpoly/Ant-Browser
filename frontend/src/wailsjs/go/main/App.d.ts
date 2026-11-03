@@ -76,6 +76,18 @@ export function BackupImportPackage():Promise<Record<string, any>>;
 
 export function BackupListLocalBackups(arg1:string):Promise<Array<backend.BackupLocalHistoryItem>>;
 
+export function BackupNutstoreDownload(arg1:Record<string, string>,arg2:string):Promise<Record<string, any>>;
+
+export function BackupNutstoreGetSettings():Promise<Record<string, any>>;
+
+export function BackupNutstoreList(arg1:Record<string, string>):Promise<Array<Record<string, any>>>;
+
+export function BackupNutstoreRestore(arg1:Record<string, string>,arg2:string):Promise<Record<string, any>>;
+
+export function BackupNutstoreSaveSettings(arg1:Record<string, string>):Promise<Record<string, any>>;
+
+export function BackupNutstoreTest(arg1:Record<string, string>):Promise<Record<string, any>>;
+
 export function BackupOpenListDownload(arg1:Record<string, string>,arg2:string):Promise<Record<string, any>>;
 
 export function BackupOpenListGetSettings():Promise<Record<string, any>>;

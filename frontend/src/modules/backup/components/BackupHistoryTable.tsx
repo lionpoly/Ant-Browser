@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Cloud, Database, Download, ExternalLink, RefreshCw } from 'lucide-react'
+import { Cloud, UploadCloud, Database, Download, ExternalLink, RefreshCw } from 'lucide-react'
 
 import { Button, Card, ConfirmModal, Table, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components'
@@ -22,15 +22,20 @@ import {
   listS3Backups,
 } from '../channels/s3/api'
 import type { S3BackupFile, S3Connection } from '../channels/s3/api'
+import {
+  downloadNutstoreBackup,
+  listNutstoreBackups,
+} from '../channels/nutstore/api'
+import type { NutstoreBackupFile, NutstoreConnection } from '../channels/nutstore/api'
 import { normalizeBackupPackageInfo, type BackupPackageInfo } from '../packageInfo'
 import { ProfilePackageConflictModal } from './ProfilePackageConflictModal'
 import { importBrowserProfilePackageWithOptions } from '../../browser/api/profiles'
 import type { BrowserProfilePackageImportAction, BrowserProfilePackageImportPreview } from '../../browser/types'
 
-type BackupHistorySource = 'local' | 'openlist' | 's3'
+type BackupHistorySource = 'local' | 'openlist' | 's3' | 'nutstore'
 type BackupHistoryFilter = BackupHistorySource
 type RemoteBackupSource = Exclude<BackupHistorySource, 'local'>
-type RemoteBackupFile = OpenListBackupFile | S3BackupFile
+type RemoteBackupFile = OpenListBackupFile | S3BackupFile | NutstoreBackupFile
 
 interface BackupHistoryItem extends BackupPackageInfo {
   id: string
@@ -52,6 +57,7 @@ interface BackupHistoryTableProps {
   actions?: ReactNode
   configuredConnection?: OpenListConnection | null
   configuredS3Connection?: S3Connection | null
+  configuredNutstoreConnection?: NutstoreConnection | null
   refreshToken?: number
   onBusyChange?: (busy: boolean) => void
   onLocalDirectoryChange?: (directory: string) => void
@@ -69,6 +75,10 @@ function buildS3Location(connection: S3Connection) {
   const prefix = connection.prefix.trim().replace(/^\/+|\/+$/g, '')
   const root = endpoint ? `${endpoint}/${bucket}` : `s3://${bucket}`
   return prefix ? `${root}/${prefix}` : root
+}
+
+function buildNutstoreLocation(connection: NutstoreConnection) {
+  return `坚果云:/${connection.remotePath.trim().replace(/^\/+|\/+$/g, '')}`
 }
 
 function localItemsFromEntries(entries: BackupLocalHistoryItem[]): BackupHistoryItem[] {
@@ -130,7 +140,7 @@ function sortHistoryItems(items: BackupHistoryItem[]) {
   })
 }
 
-function connectionKey(connection?: OpenListConnection | S3Connection | null) {
+function connectionKey(connection?: OpenListConnection | S3Connection | NutstoreConnection | null) {
   if (!connection) return ''
   return JSON.stringify(connection)
 }
@@ -202,6 +212,7 @@ function clearLegacyLocalBackupHistory() {
 function sourceLabel(source: BackupHistorySource) {
   if (source === 'local') return '本地'
   if (source === 'openlist') return 'OpenList'
+  if (source === 'nutstore') return '坚果云'
   return 'S3'
 }
 
@@ -268,6 +279,7 @@ export function BackupHistoryTable({
   actions,
   configuredConnection,
   configuredS3Connection,
+  configuredNutstoreConnection,
   refreshToken = 0,
   onBusyChange,
   onLocalDirectoryChange,
@@ -289,6 +301,8 @@ export function BackupHistoryTable({
   const [activeS3Connection, setActiveS3Connection] = useState<S3Connection | null>(configuredS3Connection || null)
   const configuredOpenListKeyRef = useRef<string | null>(null)
   const configuredS3KeyRef = useRef<string | null>(null)
+  const [activeNutstoreConnection, setActiveNutstoreConnection] = useState<NutstoreConnection | null>(configuredNutstoreConnection || null)
+  const configuredNutstoreKeyRef = useRef<string | null>(null)
   const remoteLoadVersionRef = useRef(0)
   const localLoadVersionRef = useRef(0)
   const localItemsRef = useRef<BackupHistoryItem[]>([])
@@ -302,7 +316,9 @@ export function BackupHistoryTable({
     openListConnection: OpenListConnection | null,
     s3Files: S3BackupFile[],
     s3Connection: S3Connection | null,
-    replaceSources: RemoteBackupSource[] = ['openlist', 's3'],
+    nutstoreFiles: NutstoreBackupFile[],
+    nutstoreConnection: NutstoreConnection | null,
+    replaceSources: RemoteBackupSource[] = ['openlist', 's3', 'nutstore'],
   ) => {
     const localItems = localItemsRef.current
     setItems(previous => {
@@ -334,7 +350,19 @@ export function BackupHistoryTable({
           ...normalizeBackupPackageInfo(file),
         }))
         : []
-      return sortHistoryItems([...localItems, ...preservedItems, ...openListItems, ...s3Items])
+      const nutstoreItems = replaceSources.includes('nutstore') && nutstoreConnection
+        ? nutstoreFiles.map(file => ({
+          id: `nutstore:${file.name}`,
+          name: file.name,
+          source: 'nutstore' as const,
+          size: file.size,
+          modifiedAt: file.modifiedAt,
+          location: buildNutstoreLocation(nutstoreConnection),
+          remoteFile: file,
+          ...normalizeBackupPackageInfo(file),
+        }))
+        : []
+      return sortHistoryItems([...localItems, ...preservedItems, ...openListItems, ...s3Items, ...nutstoreItems])
     })
   }
 
@@ -374,6 +402,7 @@ export function BackupHistoryTable({
   const loadRemoteHistory = async (
     openListConnection: OpenListConnection | null,
     s3Connection: S3Connection | null,
+    nutstoreConnection: NutstoreConnection | null,
     showToast: boolean,
     manageBusy = true,
     source: RemoteBackupSource | 'all' = 'all',
@@ -381,14 +410,17 @@ export function BackupHistoryTable({
     const loadVersion = ++remoteLoadVersionRef.current
     if (manageBusy) setBusy('list')
     setError('')
-    const openListPromise = source !== 's3' && openListConnection
+    const openListPromise = (source === 'all' || source === 'openlist') && openListConnection
       ? listOpenListBackups(openListConnection)
       : Promise.resolve<OpenListBackupFile[] | null>(null)
-    const s3Promise = source !== 'openlist' && s3Connection
+    const s3Promise = (source === 'all' || source === 's3') && s3Connection
       ? listS3Backups(s3Connection)
       : Promise.resolve<S3BackupFile[] | null>(null)
+    const nutstorePromise = (source === 'all' || source === 'nutstore') && nutstoreConnection
+      ? listNutstoreBackups(nutstoreConnection)
+      : Promise.resolve<NutstoreBackupFile[] | null>(null)
     try {
-      const [openListResult, s3Result] = await Promise.allSettled([openListPromise, s3Promise])
+      const [openListResult, s3Result, nutstoreResult] = await Promise.allSettled([openListPromise, s3Promise, nutstorePromise])
       if (loadVersion !== remoteLoadVersionRef.current) return
       const errors: string[] = []
       let openListFiles: OpenListBackupFile[] = []
@@ -403,20 +435,20 @@ export function BackupHistoryTable({
       } else {
         errors.push(errorMessage(s3Result.reason, 'S3 历史读取失败'))
       }
-      const replaceSources: RemoteBackupSource[] = source === 'all' ? ['openlist', 's3'] : [source]
-      mergeHistoryItems(
-        openListFiles,
-        source === 's3' ? null : openListConnection,
-        s3Files,
-        source === 'openlist' ? null : s3Connection,
-        replaceSources,
-      )
+      let nutstoreFiles: NutstoreBackupFile[] = []
+      if (nutstoreResult.status === 'fulfilled') {
+        nutstoreFiles = nutstoreResult.value || []
+      } else {
+        errors.push(errorMessage(nutstoreResult.reason, '坚果云历史读取失败'))
+      }
+      const replaceSources: RemoteBackupSource[] = source === 'all' ? ['openlist', 's3', 'nutstore'] : [source]
+      mergeHistoryItems(openListFiles, openListConnection, s3Files, s3Connection, nutstoreFiles, nutstoreConnection, replaceSources)
       if (errors.length > 0) {
         const message = errors.join('; ')
         setError(message)
         if (showToast) toast.error(message)
       } else if (showToast) {
-        toast.success(`已刷新远程历史，共 ${openListFiles.length + s3Files.length} 个备份`)
+        toast.success(`已刷新远程历史，共 ${openListFiles.length + s3Files.length + nutstoreFiles.length} 个备份`)
       }
     } finally {
       if (manageBusy && loadVersion === remoteLoadVersionRef.current) {
@@ -471,10 +503,13 @@ export function BackupHistoryTable({
   useEffect(() => {
     const nextOpenListKey = connectionKey(configuredConnection)
     const nextS3Key = connectionKey(configuredS3Connection)
+    const nextNutstoreKey = connectionKey(configuredNutstoreConnection)
     const configurationChanged = configuredOpenListKeyRef.current !== nextOpenListKey
       || configuredS3KeyRef.current !== nextS3Key
+      || configuredNutstoreKeyRef.current !== nextNutstoreKey
     configuredOpenListKeyRef.current = nextOpenListKey
     configuredS3KeyRef.current = nextS3Key
+    configuredNutstoreKeyRef.current = nextNutstoreKey
 
     const nextOpenListConnection = configurationChanged
       ? configuredConnection || null
@@ -482,9 +517,13 @@ export function BackupHistoryTable({
     const nextS3Connection = configurationChanged
       ? configuredS3Connection || null
       : activeS3Connection
+    const nextNutstoreConnection = configurationChanged
+      ? configuredNutstoreConnection || null
+      : activeNutstoreConnection
     if (configurationChanged) {
       setActiveConnection(nextOpenListConnection)
       setActiveS3Connection(nextS3Connection)
+      setActiveNutstoreConnection(nextNutstoreConnection)
     }
     if (filter === 'local') {
       setItems(sortHistoryItems([
@@ -500,7 +539,18 @@ export function BackupHistoryTable({
         ]))
         return
       }
-      void loadRemoteHistory(nextOpenListConnection, nextS3Connection, false, true, 'openlist')
+      void loadRemoteHistory(nextOpenListConnection, nextS3Connection, nextNutstoreConnection, false, true, 'openlist')
+      return
+    }
+    if (filter === 'nutstore') {
+      if (!nextNutstoreConnection) {
+        setItems(previous => sortHistoryItems([
+          ...localItemsRef.current,
+          ...previous.filter(item => item.source !== 'nutstore'),
+        ]))
+        return
+      }
+      void loadRemoteHistory(nextOpenListConnection, nextS3Connection, nextNutstoreConnection, false, true, 'nutstore')
       return
     }
     if (!nextS3Connection) {
@@ -510,8 +560,8 @@ export function BackupHistoryTable({
       ]))
       return
     }
-    void loadRemoteHistory(nextOpenListConnection, nextS3Connection, false, true, 's3')
-  }, [configuredConnection, configuredS3Connection, refreshToken])
+    void loadRemoteHistory(nextOpenListConnection, nextS3Connection, nextNutstoreConnection, false, true, 's3')
+  }, [configuredConnection, configuredS3Connection, configuredNutstoreConnection, refreshToken])
 
   const handleFilterChange = (nextFilter: BackupHistoryFilter) => {
     if (busy !== 'none' || pendingRestoreItem !== null || restoreConfirming || profileImportPreview !== null || profileImportBusy || openingLocationId !== '') return
@@ -529,7 +579,7 @@ export function BackupHistoryTable({
       ]))
       return
     }
-    if (nextFilter === 's3' && !activeS3Connection) {
+    if ((nextFilter === 's3' && !activeS3Connection) || (nextFilter === 'nutstore' && !activeNutstoreConnection)) {
       setItems(previous => sortHistoryItems([
         ...localItemsRef.current,
         ...previous.filter(item => item.source !== nextFilter),
@@ -540,6 +590,7 @@ export function BackupHistoryTable({
     void loadRemoteHistory(
       activeConnection,
       activeS3Connection,
+      activeNutstoreConnection,
       false,
       true,
       nextFilter,
@@ -570,7 +621,7 @@ export function BackupHistoryTable({
       setError(`请先配置 ${sourceLabel(filter)}`)
       return
     }
-    if (filter === 's3' && !activeS3Connection) {
+    if ((filter === 's3' && !activeS3Connection) || (filter === 'nutstore' && !activeNutstoreConnection)) {
       setItems(previous => sortHistoryItems([
         ...localItemsRef.current,
         ...previous.filter(item => item.source !== filter),
@@ -581,6 +632,7 @@ export function BackupHistoryTable({
     await loadRemoteHistory(
       activeConnection,
       activeS3Connection,
+      activeNutstoreConnection,
       false,
       true,
       filter,
@@ -596,7 +648,9 @@ export function BackupHistoryTable({
     try {
       const result = item.source === 'openlist'
         ? await downloadOpenListBackup(item.remoteFile.name, activeConnection || undefined)
-        : await downloadS3Backup(item.remoteFile.name, activeS3Connection || undefined)
+        : item.source === 'nutstore'
+          ? await downloadNutstoreBackup(item.remoteFile.name, activeNutstoreConnection || undefined)
+          : await downloadS3Backup(item.remoteFile.name, activeS3Connection || undefined)
       if (result.cancelled) {
         toast.info('已取消下载')
         return
@@ -633,6 +687,10 @@ export function BackupHistoryTable({
     }
     if (item.source === 's3' && !activeS3Connection) {
       setError('请先扫描或配置 S3')
+      return
+    }
+    if (item.source === 'nutstore' && !activeNutstoreConnection) {
+      setError('请先配置坚果云')
       return
     }
     void handleDownload(item)
@@ -723,6 +781,25 @@ export function BackupHistoryTable({
           onLocalDirectoryChange?.(downloadedDirectory)
         }
         await loadLocalHistory(downloadedDirectory)
+      } else if (item.source === 'nutstore') {
+        if (!item.remoteFile) {
+          throw new Error('坚果云备份文件信息不可用，请先刷新历史')
+        }
+        if (!activeNutstoreConnection) {
+          throw new Error('请先配置坚果云')
+        }
+        const downloaded = await downloadNutstoreBackup(item.remoteFile.name, activeNutstoreConnection)
+        if (downloaded.cancelled) return
+        restorePath = downloaded.zipPath?.trim() || ''
+        if (!restorePath) {
+          throw new Error('下载备份完成但未返回本地文件路径')
+        }
+        const downloadedDirectory = downloaded.localDirectory?.trim() || localDirectory
+        if (downloadedDirectory && downloadedDirectory !== localDirectory) {
+          setLocalDirectory(downloadedDirectory)
+          onLocalDirectoryChange?.(downloadedDirectory)
+        }
+        await loadLocalHistory(downloadedDirectory)
       } else if (item.source === 's3') {
         if (!item.remoteFile) {
           throw new Error('S3 备份文件信息不可用，请先刷新历史')
@@ -797,6 +874,16 @@ export function BackupHistoryTable({
         return
       }
     }
+    if (item.source === 'nutstore') {
+      if (!item.remoteFile) {
+        setError('坚果云备份文件信息不可用，请先刷新历史')
+        return
+      }
+      if (!activeNutstoreConnection) {
+        setError('请先配置坚果云')
+        return
+      }
+    }
     setError('')
     setPendingRestoreItem(item)
   }
@@ -817,8 +904,8 @@ export function BackupHistoryTable({
         return
       }
 
-      if (item.source === 's3') {
-        throw new Error('S3 备份地址需要使用带凭据的客户端访问')
+      if (item.source === 's3' || item.source === 'nutstore') {
+        throw new Error(`${sourceLabel(item.source)} 备份地址需要使用带凭据的客户端访问`)
       }
       const location = item.location.trim()
       if (!location) {
@@ -843,6 +930,7 @@ export function BackupHistoryTable({
     { key: 'local', label: '本地' },
     { key: 'openlist', label: 'OpenList' },
     { key: 's3', label: 'S3' },
+    { key: 'nutstore', label: '坚果云' },
   ]
   const tableColumns: TableColumn<BackupHistoryItem>[] = [
     {
@@ -883,8 +971,10 @@ export function BackupHistoryTable({
             ? <Cloud className="h-4 w-4" />
             : value === 's3'
               ? <Database className="h-4 w-4" />
-              : <span className="h-2 w-2 rounded-full bg-[var(--color-text-muted)]" />}
-          {value === 'openlist' ? 'OpenList' : value === 's3' ? 'S3' : '本地'}
+              : value === 'nutstore'
+                ? <UploadCloud className="h-4 w-4" />
+                : <span className="h-2 w-2 rounded-full bg-[var(--color-text-muted)]" />}
+          {sourceLabel(value as BackupHistorySource)}
         </span>
       ),
     },
@@ -911,7 +1001,7 @@ export function BackupHistoryTable({
         if (item.source === 'local' && item.metadataOrphan) {
           return <span className="text-[var(--color-error)]" title={item.metadataError}>同名 JSON，ZIP 缺失</span>
         }
-        if (item.source === 's3') {
+        if (item.source === 's3' || item.source === 'nutstore') {
           return <span className="block max-w-[320px] truncate text-[var(--color-text-secondary)]" title={location}>{location}</span>
         }
         return (
@@ -969,11 +1059,14 @@ export function BackupHistoryTable({
     <Card padding="none">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-2.5">
         <div
-          className="min-w-[240px] flex-1"
+          className="min-w-[320px] flex-1"
           role="tablist"
           aria-label="备份来源"
         >
-          <div className="grid grid-cols-3 gap-0.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-0.5">
+          <div
+            className="grid gap-0.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-0.5"
+            style={{ gridTemplateColumns: `repeat(${filterItems.length}, minmax(0, 1fr))` }}
+          >
           {filterItems.map(filterItem => (
             <button
               key={filterItem.key}
@@ -1012,7 +1105,9 @@ export function BackupHistoryTable({
             ? (localDirectory ? '暂无本地备份' : '请先配置本地备份目录')
             : filter === 'openlist'
               ? (activeConnection ? '暂无 OpenList 备份' : '请先配置 OpenList')
-              : (activeS3Connection ? '暂无 S3 备份' : '请先配置 S3')}
+              : filter === 'nutstore'
+                ? (activeNutstoreConnection ? '暂无坚果云备份' : '请先配置坚果云')
+                : (activeS3Connection ? '暂无 S3 备份' : '请先配置 S3')}
           className="w-full"
           tableMinWidth={1620}
           maxHeight="none"

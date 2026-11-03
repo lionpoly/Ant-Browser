@@ -95,6 +95,15 @@ type BackupConfig struct {
 type BackupChannelsConfig struct {
 	OpenList OpenListChannelConfig `yaml:"openlist"`
 	S3       S3ChannelConfig       `yaml:"s3,omitempty"`
+	Nutstore NutstoreChannelConfig `yaml:"nutstore,omitempty"`
+}
+
+// NutstoreChannelConfig 坚果云 WebDAV：账号为坚果云登录邮箱，密码为坚果云「第三方应用管理」生成的应用密码。
+type NutstoreChannelConfig struct {
+	RemotePath          string `yaml:"remote_path,omitempty"`
+	Username            string `yaml:"username,omitempty"`
+	Password            string `yaml:"password,omitempty"`
+	UploadRateLimitMBps int    `yaml:"upload_rate_limit_mbps,omitempty"`
 }
 
 type OpenListChannelConfig struct {

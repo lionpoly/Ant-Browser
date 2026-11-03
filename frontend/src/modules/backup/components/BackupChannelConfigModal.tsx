@@ -6,6 +6,7 @@ import { backupChannelDefinitions, type BackupChannelId } from '../channels'
 import { selectLocalBackupDirectory } from '../api'
 import { fetchOpenListSettings, testOpenListConnection } from '../channels/openlist/api'
 import { fetchS3Settings, testS3Connection } from '../channels/s3/api'
+import { fetchNutstoreSettings, testNutstoreConnection } from '../channels/nutstore/api'
 
 interface BackupChannelConfigModalProps {
   open: boolean
@@ -34,7 +35,7 @@ export function BackupChannelConfigModal({
     if (busyChannel || channelId === 'local') return
 
     setBusyChannel(channelId)
-    const label = channelId === 'openlist' ? 'OpenList' : 'S3'
+    const label = channelId === 'openlist' ? 'OpenList' : channelId === 'nutstore' ? '坚果云' : 'S3'
     try {
       if (channelId === 'openlist') {
         const settings = await fetchOpenListSettings()
@@ -62,6 +63,12 @@ export function BackupChannelConfigModal({
           secretAccessKey: '',
           sessionToken: '',
         })
+      } else if (channelId === 'nutstore') {
+        const settings = await fetchNutstoreSettings()
+        if (!settings.username.trim() || !settings.passwordConfigured) {
+          throw new Error('请先保存完整坚果云配置')
+        }
+        await testNutstoreConnection(settings)
       }
       toast.success(`${label} 连接测试成功`)
     } catch (testError) {

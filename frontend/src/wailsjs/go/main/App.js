@@ -134,6 +134,30 @@ export function BackupListLocalBackups(arg1) {
   return window['go']['main']['App']['BackupListLocalBackups'](arg1);
 }
 
+export function BackupNutstoreDownload(arg1, arg2) {
+  return window['go']['main']['App']['BackupNutstoreDownload'](arg1, arg2);
+}
+
+export function BackupNutstoreGetSettings() {
+  return window['go']['main']['App']['BackupNutstoreGetSettings']();
+}
+
+export function BackupNutstoreList(arg1) {
+  return window['go']['main']['App']['BackupNutstoreList'](arg1);
+}
+
+export function BackupNutstoreRestore(arg1, arg2) {
+  return window['go']['main']['App']['BackupNutstoreRestore'](arg1, arg2);
+}
+
+export function BackupNutstoreSaveSettings(arg1) {
+  return window['go']['main']['App']['BackupNutstoreSaveSettings'](arg1);
+}
+
+export function BackupNutstoreTest(arg1) {
+  return window['go']['main']['App']['BackupNutstoreTest'](arg1);
+}
+
 export function BackupOpenListDownload(arg1, arg2) {
   return window['go']['main']['App']['BackupOpenListDownload'](arg1, arg2);
 }

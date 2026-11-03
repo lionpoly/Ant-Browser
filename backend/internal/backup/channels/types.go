@@ -6,6 +6,7 @@ type ID string
 
 const OpenList ID = "openlist"
 const S3 ID = "s3"
+const Nutstore ID = "nutstore"
 
 const (
 	MaxBackupMetadataBytes              = 64 * 1024 * 1024

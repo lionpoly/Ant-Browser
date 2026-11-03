@@ -22,6 +22,7 @@ import (
 )
 
 const (
+	methodMKCOL    = `MKCOL`
 	methodMOVE     = `MOVE`
 	methodPROPFIND = `PROPFIND`
 	propfindBody   = `<?xml version='1.0' encoding='utf-8'?><d:propfind xmlns:d='DAV:'><d:prop><d:displayname/><d:getcontentlength/><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>`
@@ -38,6 +39,13 @@ type Config struct {
 	RemotePath          string
 	Token               string
 	UploadRateLimitMBps int
+	// Username/Password 使用 HTTP Basic 认证（如坚果云 WebDAV 账号 + 应用密码），设置后不再要求 Token。
+	Username string
+	Password string
+	// ChannelID 覆盖 ID()，用于复用本客户端的其他 WebDAV 渠道。
+	ChannelID channels.ID
+	// CreateMissingDirectories 在远程目录不存在时用 MKCOL 逐级创建。
+	CreateMissingDirectories bool
 }
 
 type File = channels.File
@@ -50,6 +58,9 @@ type Client struct {
 }
 
 func (c *Client) ID() channels.ID {
+	if c.config.ChannelID != "" {
+		return c.config.ChannelID
+	}
 	return channels.OpenList
 }
 
@@ -59,7 +70,12 @@ func NewClient(cfg Config) (*Client, error) {
 		return nil, err
 	}
 	cfg.Token = strings.TrimSpace(cfg.Token)
-	if cfg.Token == "" {
+	cfg.Username = strings.TrimSpace(cfg.Username)
+	if cfg.Username != "" {
+		if cfg.Password == "" {
+			return nil, fmt.Errorf(`WebDAV password is empty`)
+		}
+	} else if cfg.Token == "" {
 		return nil, fmt.Errorf(`OpenList token is empty`)
 	}
 	if cfg.UploadRateLimitMBps < 0 || cfg.UploadRateLimitMBps > maxUploadRateLimitMBps {
@@ -423,7 +439,25 @@ func (c *Client) validateRemoteDirectory(ctx context.Context) error {
 		if exists {
 			continue
 		}
-		return fmt.Errorf(`remote directory %q does not exist`, current)
+		if !c.config.CreateMissingDirectories {
+			return fmt.Errorf(`remote directory %q does not exist`, current)
+		}
+		if err := c.mkcol(ctx, current); err != nil {
+			return fmt.Errorf(`create remote directory %q failed: %w`, current, err)
+		}
+	}
+	return nil
+}
+
+func (c *Client) mkcol(ctx context.Context, remotePath string) error {
+	response, err := c.requestAtPath(ctx, methodMKCOL, directoryRemotePath(remotePath), nil, -1, nil, false)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	// 405：目录已被并发创建
+	if !isSuccess(response.StatusCode) && response.StatusCode != http.StatusMethodNotAllowed {
+		return responseError(response)
 	}
 	return nil
 }
@@ -655,7 +689,9 @@ func (c *Client) requestAtPath(ctx context.Context, method, remotePath string, b
 	for key, value := range headers {
 		request.Header.Set(key, value)
 	}
-	if token := strings.TrimSpace(c.config.Token); token != `` {
+	if c.config.Username != `` {
+		request.SetBasicAuth(c.config.Username, c.config.Password)
+	} else if token := strings.TrimSpace(c.config.Token); token != `` {
 		request.Header.Set(`Authorization`, `Bearer `+token)
 	}
 	response, err := c.httpClient.Do(request)

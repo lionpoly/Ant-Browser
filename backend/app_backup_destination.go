@@ -24,7 +24,8 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	localEnabled := backupDestinationFlag(input, "local", "localEnabled")
 	openListEnabled := backupDestinationFlag(input, "openList", "openlist", "openListEnabled")
 	s3Enabled := backupDestinationFlag(input, "s3", "s3Enabled")
-	if !localEnabled && !openListEnabled && !s3Enabled {
+	nutstoreEnabled := backupDestinationFlag(input, "nutstore", "nutstoreEnabled")
+	if !localEnabled && !openListEnabled && !s3Enabled && !nutstoreEnabled {
 		err := fmt.Errorf("至少选择一个备份位置")
 		a.backupEmitExportProgress("error", 100, fmt.Sprintf("备份失败: %v", err))
 		return nil, err
@@ -51,6 +52,8 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	var openListClient channels.Client
 	var openListConfig config.OpenListChannelConfig
 	var s3Client channels.Client
+	var nutstoreClient channels.Client
+	var nutstoreConfig config.NutstoreChannelConfig
 	if openListEnabled {
 		openListConfig, openListClient, err = a.backupOpenListClientWithConfig(input)
 		if err != nil {
@@ -60,6 +63,13 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	}
 	if s3Enabled {
 		s3Client, err = a.backupS3Client(input)
+		if err != nil {
+			a.backupEmitExportProgress("error", 100, fmt.Sprintf("备份失败: %v", err))
+			return nil, err
+		}
+	}
+	if nutstoreEnabled {
+		nutstoreConfig, nutstoreClient, err = a.backupNutstoreClientWithConfig(input)
 		if err != nil {
 			a.backupEmitExportProgress("error", 100, fmt.Sprintf("备份失败: %v", err))
 			return nil, err
@@ -106,7 +116,7 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	result["localSaved"] = localEnabled
 	result["remoteUploaded"] = false
 
-	remoteTargets := make([]backupRemoteUploadTarget, 0, 2)
+	remoteTargets := make([]backupRemoteUploadTarget, 0, 3)
 	if openListEnabled {
 		remoteTargets = append(remoteTargets, backupRemoteUploadTarget{
 			label:               "OpenList",
@@ -122,6 +132,15 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 			client:       s3Client,
 			timeout:      s3.TransferTimeout,
 			skipMetadata: false,
+		})
+	}
+	if nutstoreEnabled {
+		remoteTargets = append(remoteTargets, backupRemoteUploadTarget{
+			label:               "坚果云",
+			client:              nutstoreClient,
+			timeout:             openlist.TransferTimeout,
+			uploadRateLimitMBps: nutstoreConfig.UploadRateLimitMBps,
+			skipMetadata:        false,
 		})
 	}
 	remoteErrors := make([]string, 0, len(remoteTargets))
@@ -171,22 +190,7 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	if !localEnabled {
 		delete(result, "zipPath")
 	}
-	switch {
-	case localEnabled && openListEnabled && s3Enabled:
-		result["message"] = "\u672c\u5730\u3001OpenList \u548c S3 \u5907\u4efd\u5b8c\u6210"
-	case openListEnabled && s3Enabled:
-		result["message"] = "OpenList \u548c S3 \u5907\u4efd\u5b8c\u6210"
-	case localEnabled && s3Enabled:
-		result["message"] = "\u672c\u5730\u548c S3 \u5907\u4efd\u5b8c\u6210"
-	case s3Enabled:
-		result["message"] = "S3 \u5907\u4efd\u5b8c\u6210"
-	case localEnabled && openListEnabled:
-		result["message"] = "本地和 OpenList 备份完成"
-	case localEnabled:
-		result["message"] = "本地备份完成"
-	default:
-		result["message"] = "OpenList 备份完成"
-	}
+	result["message"] = backupDestinationsDoneMessage(localEnabled, openListEnabled, s3Enabled, nutstoreEnabled)
 	a.backupEmitExportProgress("done", 100, result["message"].(string))
 	return result, nil
 }
@@ -267,4 +271,43 @@ func backupDestinationFlag(input map[string]string, keys ...string) bool {
 		}
 	}
 	return false
+}
+
+// backupDestinationsDoneMessage 生成如「本地、OpenList 和 S3 备份完成」的提示；中英文相邻处补空格。
+func backupDestinationsDoneMessage(local, openList, s3Enabled, nutstore bool) string {
+	labels := make([]string, 0, 4)
+	for _, item := range []struct {
+		enabled bool
+		label   string
+	}{{local, "本地"}, {openList, "OpenList"}, {s3Enabled, "S3"}, {nutstore, "坚果云"}} {
+		if item.enabled {
+			labels = append(labels, item.label)
+		}
+	}
+	joined := ""
+	switch len(labels) {
+	case 0:
+		joined = "OpenList"
+	case 1:
+		joined = labels[0]
+	default:
+		joined = strings.Join(labels[:len(labels)-1], "、") + "和" + labels[len(labels)-1]
+	}
+	return spaceMixedScript(joined + "备份完成")
+}
+
+func spaceMixedScript(value string) string {
+	runes := []rune(value)
+	var builder strings.Builder
+	for index, current := range runes {
+		if index > 0 && isASCIIWordRune(runes[index-1]) != isASCIIWordRune(current) && runes[index-1] != '、' && current != '、' {
+			builder.WriteRune(' ')
+		}
+		builder.WriteRune(current)
+	}
+	return builder.String()
+}
+
+func isASCIIWordRune(value rune) bool {
+	return value < 128 && (value >= '0' && value <= '9' || value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z')
 }

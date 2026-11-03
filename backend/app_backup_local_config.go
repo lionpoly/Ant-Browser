@@ -106,8 +106,9 @@ type backupLocalSecrets struct {
 }
 
 type backupLocalChannelsSecrets struct {
-	OpenList backupLocalOpenListSecrets `yaml:"openlist"`
-	S3       backupLocalS3Config        `yaml:"s3,omitempty"`
+	OpenList backupLocalOpenListSecrets   `yaml:"openlist"`
+	S3       backupLocalS3Config          `yaml:"s3,omitempty"`
+	Nutstore config.NutstoreChannelConfig `yaml:"nutstore,omitempty"`
 }
 
 type backupLocalOpenListSecrets struct {
@@ -149,6 +150,7 @@ type backupLocalConfigReadBackup struct {
 type backupLocalConfigReadChannels struct {
 	OpenList config.OpenListChannelConfig `yaml:"openlist"`
 	S3       backupLocalS3ConfigRead      `yaml:"s3"`
+	Nutstore config.NutstoreChannelConfig `yaml:"nutstore"`
 }
 
 func defaultBackupConfig() config.BackupConfig {
@@ -174,6 +176,15 @@ func normalizeBackupSettings(value config.BackupConfig) config.BackupConfig {
 	value.Channels.S3.AccessKeyID = strings.TrimSpace(value.Channels.S3.AccessKeyID)
 	value.Channels.S3.SecretAccessKey = strings.TrimSpace(value.Channels.S3.SecretAccessKey)
 	value.Channels.S3.SessionToken = strings.TrimSpace(value.Channels.S3.SessionToken)
+	value.Channels.Nutstore.RemotePath = strings.TrimSpace(value.Channels.Nutstore.RemotePath)
+	if value.Channels.Nutstore.RemotePath == "" {
+		value.Channels.Nutstore.RemotePath = defaults.Channels.Nutstore.RemotePath
+	}
+	value.Channels.Nutstore.Username = strings.TrimSpace(value.Channels.Nutstore.Username)
+	value.Channels.Nutstore.Password = strings.TrimSpace(value.Channels.Nutstore.Password)
+	if value.Channels.Nutstore.UploadRateLimitMBps < 0 {
+		value.Channels.Nutstore.UploadRateLimitMBps = 0
+	}
 	value.Schedule.DailyTime = strings.TrimSpace(value.Schedule.DailyTime)
 	if value.Schedule.DailyTime == "" {
 		value.Schedule.DailyTime = defaults.Schedule.DailyTime
@@ -198,6 +209,7 @@ func backupConfigsEqual(left, right config.BackupConfig) bool {
 		left.Channels.S3.SecretAccessKey == right.Channels.S3.SecretAccessKey &&
 		left.Channels.S3.SessionToken == right.Channels.S3.SessionToken &&
 		left.Channels.S3.ForcePathStyle == right.Channels.S3.ForcePathStyle &&
+		left.Channels.Nutstore == right.Channels.Nutstore &&
 		left.Schedule.Enabled == right.Schedule.Enabled &&
 		left.Schedule.DailyTime == right.Schedule.DailyTime &&
 		backupScheduleTimesEqual(left.Schedule.RecentBackupTimes, right.Schedule.RecentBackupTimes)
@@ -219,7 +231,16 @@ func backupHasLocalSecrets(value config.BackupConfig) bool {
 	return strings.TrimSpace(value.Channels.OpenList.Token) != "" ||
 		strings.TrimSpace(value.Channels.S3.AccessKeyID) != "" ||
 		strings.TrimSpace(value.Channels.S3.SecretAccessKey) != "" ||
-		strings.TrimSpace(value.Channels.S3.SessionToken) != ""
+		strings.TrimSpace(value.Channels.S3.SessionToken) != "" ||
+		strings.TrimSpace(value.Channels.Nutstore.Password) != ""
+}
+
+func backupHasNutstoreConfig(value config.BackupConfig) bool {
+	nutstore := value.Channels.Nutstore
+	return strings.TrimSpace(nutstore.Username) != "" ||
+		strings.TrimSpace(nutstore.Password) != "" ||
+		(strings.TrimSpace(nutstore.RemotePath) != "" && strings.TrimSpace(nutstore.RemotePath) != defaultBackupConfig().Channels.Nutstore.RemotePath) ||
+		nutstore.UploadRateLimitMBps != 0
 }
 
 func backupHasS3Config(value config.BackupConfig) bool {
@@ -236,7 +257,7 @@ func backupHasS3Config(value config.BackupConfig) bool {
 }
 
 func backupHasLocalConfig(value config.BackupConfig) bool {
-	return backupHasLocalSecrets(value) || backupHasS3Config(value)
+	return backupHasLocalSecrets(value) || backupHasS3Config(value) || backupHasNutstoreConfig(value)
 }
 
 func loadBackupLocalConfig(path string, base config.BackupConfig) (config.BackupConfig, bool, error) {
@@ -302,6 +323,19 @@ func loadBackupLocalConfig(path string, base config.BackupConfig) (config.Backup
 	if localS3.ForcePathStyle != nil {
 		settings.Channels.S3.ForcePathStyle = *localS3.ForcePathStyle
 	}
+	localNutstore := stored.Backup.Channels.Nutstore
+	if value := strings.TrimSpace(localNutstore.RemotePath); value != "" {
+		settings.Channels.Nutstore.RemotePath = value
+	}
+	if value := strings.TrimSpace(localNutstore.Username); value != "" {
+		settings.Channels.Nutstore.Username = value
+	}
+	if value := strings.TrimSpace(localNutstore.Password); value != "" {
+		settings.Channels.Nutstore.Password = value
+	}
+	if localNutstore.UploadRateLimitMBps > 0 {
+		settings.Channels.Nutstore.UploadRateLimitMBps = localNutstore.UploadRateLimitMBps
+	}
 	if (strings.TrimSpace(base.Schedule.DailyTime) == "" && !base.Schedule.Enabled) ||
 		(!base.Schedule.Enabled && strings.TrimSpace(base.Schedule.DailyTime) == defaults.Schedule.DailyTime && strings.TrimSpace(stored.Backup.Schedule.DailyTime) != "" && strings.TrimSpace(stored.Backup.Schedule.DailyTime) != defaults.Schedule.DailyTime) {
 		if strings.TrimSpace(stored.Backup.Schedule.DailyTime) != "" || stored.Backup.Schedule.Enabled {
@@ -327,7 +361,11 @@ func saveBackupLocalConfig(path string, value config.BackupConfig) error {
 			ForcePathStyle:  value.Channels.S3.ForcePathStyle,
 		}
 	}
-	if token == "" && !backupHasS3Config(value) {
+	nutstoreConfig := config.NutstoreChannelConfig{}
+	if backupHasNutstoreConfig(value) {
+		nutstoreConfig = normalizeBackupSettings(value).Channels.Nutstore
+	}
+	if token == "" && !backupHasS3Config(value) && !backupHasNutstoreConfig(value) {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("删除本地备份配置失败: %w", err)
 		}
@@ -339,6 +377,7 @@ func saveBackupLocalConfig(path string, value config.BackupConfig) error {
 			Channels: backupLocalChannelsSecrets{
 				OpenList: backupLocalOpenListSecrets{Token: token},
 				S3:       s3Config,
+				Nutstore: nutstoreConfig,
 			},
 		},
 	}
